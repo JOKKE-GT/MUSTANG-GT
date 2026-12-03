@@ -14,7 +14,7 @@
       on phones: those apps need our signing digest in their allow-list instead (see docs).
     -->
     <permission
-        android:name="android.car.permission.TEMPLATE_RENDERER"
+        android:name="${templateRendererDecl}"
         android:protectionLevel="normal"
         tools:ignore="ReservedSystemPermission" />
     <uses-permission android:name="android.car.permission.TEMPLATE_RENDERER" />
@@ -93,7 +93,7 @@
         android:name=".AareApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
+        android:label="${appLabel}"
         android:supportsRtl="true"
         android:theme="@style/Theme.Aare">
 
@@ -137,7 +137,7 @@
         <service
             android:name=".notify.CarNotificationListener"
             android:exported="true"
-            android:label="@string/app_name"
+            android:label="${appLabel}"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
@@ -147,7 +147,7 @@
         <!-- Car tools for the voice assistant (CarControlProvider checks the caller). -->
         <provider
             android:name=".host.CarControlProvider"
-            android:authorities="net.prototux.aare.car"
+            android:authorities="${applicationId}.car"
             android:exported="true" />
 
         <!-- aare:// links in an assistant's reply (a notification action, a link in its app): see
@@ -184,7 +184,7 @@
         <service
             android:name=".mirror.MirrorTouchService"
             android:exported="true"
-            android:label="@string/app_name"
+            android:label="${appLabel}"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />

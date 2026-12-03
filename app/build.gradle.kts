@@ -15,7 +15,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "net.prototux.aare"
+        applicationId = "net.jokke.mustanggt"
         // Android 6. Newer features need newer Android: notification channels and foreground-
         // service start (8), car audio by screen capture and the modern Wi-Fi join (10), Shizuku
         // capture (12); older phones fall back or go without. A one-time notice on Android 6 and 7
@@ -32,6 +32,18 @@ android {
         // The check for a newer release on GitHub (UpdateChecker): off with -Paare.updateCheck=false,
         // for stores that update the app themselves (F-Droid).
         buildConfigField("boolean", "UPDATE_CHECK", (providers.gradleProperty("aare.updateCheck").orNull != "false").toString())
+        // Label of the launcher icon and of the entries in Android's settings lists, so this APK can
+        // be told apart from upstream AARE when both are installed.
+        manifestPlaceholders["appLabel"] = "Mustang GT"
+        // android.car.permission.TEMPLATE_RENDERER can be defined by ONE package per phone. Upstream
+        // AARE defines it; a second APK defining it under another signing key fails to install
+        // (INSTALL_FAILED_DUPLICATE_PERMISSION). Default: don't define it (this APK still requests it,
+        // and gets it while upstream AARE is installed). Build with -Pmustang.defineTemplateRenderer=true
+        // for a phone that has no upstream AARE.
+        val defineTemplateRenderer = providers.gradleProperty("mustang.defineTemplateRenderer").orNull == "true"
+        manifestPlaceholders["templateRendererDecl"] =
+            if (defineTemplateRenderer) "android.car.permission.TEMPLATE_RENDERER"
+            else "net.jokke.mustanggt.permission.TEMPLATE_RENDERER_UNUSED"
     }
 
     signingConfigs {
