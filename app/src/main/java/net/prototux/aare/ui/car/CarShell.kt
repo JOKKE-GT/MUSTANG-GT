@@ -557,7 +557,8 @@ internal fun Dashboard(
     // The user's cards in order (Settings > Dashboard), as many as the screen has room for: the
     // first gets the big space, or the map wherever it is with Map always big.
     BoxWithConstraints(modifier) {
-        val narrow = maxWidth < 560.dp
+        val dashboardWidth = maxWidth
+        val narrow = dashboardWidth < 560.dp
         if (maxHeight > maxWidth * 1.2f && maxHeight >= 700.dp) {
             // portrait screens (720x1280, 1080x1920…): the cards stacked, the first two sharing the height
             val layout = dashboardLayout(state.dashboardCards, 3, state.dashboardMapBig, shown)
@@ -568,7 +569,7 @@ internal fun Dashboard(
                     val compactMedia = card == DashCard.MEDIA &&
                         rank > 0 &&
                         layout.cards[layout.big] == DashCard.MAP &&
-                        maxWidth >= touch * 3f + 240.dp
+                        dashboardWidth >= touch * 3f + 240.dp
 
                     slot(card, when {
                         compactMedia -> Modifier.fillMaxWidth()
