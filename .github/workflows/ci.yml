@@ -1,35 +1,132 @@
-# Builds everything and runs the tests on every push and pull request.
-name: CI
-
+name: Apply Mustang identity (one time)
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-  pull_request:
-
 permissions:
-  contents: read
-
+  contents: write
 jobs:
-  build:
-    name: Build and test
+  apply-patch:
+    if: github.repository == 'JOKKE-GT/MUSTANG-GT' && github.ref == 'refs/heads/mustang-automation'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      - name: Checkout main without modifying it
+        uses: actions/checkout@v4
         with:
-          distribution: temurin
-          java-version: "21"
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
-      - name: Protocol, app and head unit tests, debug APK, desktop head unit
-        run: ./gradlew --no-daemon :aap:test :app:testDebugUnitTest :headunit:test :app:assembleDebug :headunit:installDist
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
-        with:
-          name: test-reports
-          path: "**/build/reports/tests/"
-          if-no-files-found: ignore
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: aare-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          ref: main
+      - name: Check and apply patch to a new branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --heads origin refs/heads/mustang-applicationid >/dev/null; then
+            echo 'Target branch already exists; stopping without changes.'
+            exit 1
+          else
+            status=$?
+            if [ "$status" -ne 2 ]; then exit "$status"; fi
+          fi
+          git switch -c mustang-applicationid
+          cat > "$RUNNER_TEMP/mustang-applicationid.patch" <<'MUSTANG_PATCH'
+          diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+          index 893a674..112cfe4 100644
+          --- a/app/build.gradle.kts
+          +++ b/app/build.gradle.kts
+          @@ -15,7 +15,7 @@ android {
+               }
+           
+               defaultConfig {
+          -        applicationId = "net.prototux.aare"
+          +        applicationId = "net.jokke.mustanggt"
+                   // Android 6. Newer features need newer Android: notification channels and foreground-
+                   // service start (8), car audio by screen capture and the modern Wi-Fi join (10), Shizuku
+                   // capture (12); older phones fall back or go without. A one-time notice on Android 6 and 7
+          @@ -32,6 +32,18 @@ android {
+                   // The check for a newer release on GitHub (UpdateChecker): off with -Paare.updateCheck=false,
+                   // for stores that update the app themselves (F-Droid).
+                   buildConfigField("boolean", "UPDATE_CHECK", (providers.gradleProperty("aare.updateCheck").orNull != "false").toString())
+          +        // Label of the launcher icon and of the entries in Android's settings lists, so this APK can
+          +        // be told apart from upstream AARE when both are installed.
+          +        manifestPlaceholders["appLabel"] = "Mustang GT"
+          +        // android.car.permission.TEMPLATE_RENDERER can be defined by ONE package per phone. Upstream
+          +        // AARE defines it; a second APK defining it under another signing key fails to install
+          +        // (INSTALL_FAILED_DUPLICATE_PERMISSION). Default: don't define it (this APK still requests it,
+          +        // and gets it while upstream AARE is installed). Build with -Pmustang.defineTemplateRenderer=true
+          +        // for a phone that has no upstream AARE.
+          +        val defineTemplateRenderer = providers.gradleProperty("mustang.defineTemplateRenderer").orNull == "true"
+          +        manifestPlaceholders["templateRendererDecl"] =
+          +            if (defineTemplateRenderer) "android.car.permission.TEMPLATE_RENDERER"
+          +            else "net.jokke.mustanggt.permission.TEMPLATE_RENDERER_UNUSED"
+               }
+           
+               signingConfigs {
+          diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+          index be38242..38781aa 100644
+          --- a/app/src/main/AndroidManifest.xml
+          +++ b/app/src/main/AndroidManifest.xml
+          @@ -14,7 +14,7 @@
+                 on phones: those apps need our signing digest in their allow-list instead (see docs).
+               -->
+               <permission
+          -        android:name="android.car.permission.TEMPLATE_RENDERER"
+          +        android:name="${templateRendererDecl}"
+                   android:protectionLevel="normal"
+                   tools:ignore="ReservedSystemPermission" />
+               <uses-permission android:name="android.car.permission.TEMPLATE_RENDERER" />
+          @@ -93,7 +93,7 @@
+                   android:name=".AareApp"
+                   android:allowBackup="false"
+                   android:icon="@mipmap/ic_launcher"
+          -        android:label="@string/app_name"
+          +        android:label="${appLabel}"
+                   android:supportsRtl="true"
+                   android:theme="@style/Theme.Aare">
+           
+          @@ -137,7 +137,7 @@
+                   <service
+                       android:name=".notify.CarNotificationListener"
+                       android:exported="true"
+          -            android:label="@string/app_name"
+          +            android:label="${appLabel}"
+                       android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+                       <intent-filter>
+                           <action android:name="android.service.notification.NotificationListenerService" />
+          @@ -147,7 +147,7 @@
+                   <!-- Car tools for the voice assistant (CarControlProvider checks the caller). -->
+                   <provider
+                       android:name=".host.CarControlProvider"
+          -            android:authorities="net.prototux.aare.car"
+          +            android:authorities="${applicationId}.car"
+                       android:exported="true" />
+           
+                   <!-- aare:// links in an assistant's reply (a notification action, a link in its app): see
+          @@ -184,7 +184,7 @@
+                   <service
+                       android:name=".mirror.MirrorTouchService"
+                       android:exported="true"
+          -            android:label="@string/app_name"
+          +            android:label="${appLabel}"
+                       android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+                       <intent-filter>
+                           <action android:name="android.accessibilityservice.AccessibilityService" />
+          diff --git a/app/src/main/java/net/prototux/aare/host/CarControlProvider.kt b/app/src/main/java/net/prototux/aare/host/CarControlProvider.kt
+          index 15c1892..8b30db9 100644
+          --- a/app/src/main/java/net/prototux/aare/host/CarControlProvider.kt
+          +++ b/app/src/main/java/net/prototux/aare/host/CarControlProvider.kt
+          @@ -15,7 +15,8 @@ import java.util.concurrent.TimeUnit
+           
+           /**
+            * Lets the voice assistant act on the car (Lapin and any assistant that adopts it), through
+          - * `ContentResolver.call` on `content://net.prototux.aare.car`:
+          + * `ContentResolver.call` on `content://<applicationId>.car` (`net.prototux.aare.car` in upstream AARE,
+          + * `net.jokke.mustanggt.car` in the Mustang GT build; see the provider in AndroidManifest.xml):
+            *
+            * - `call("tools")` returns `{"json": <JSON array of tool specs>}`, empty when no car is connected;
+            * - `call("run", <tool name>, {"args": <JSON object>})` returns `{"result": <JSON object>}`.
+          MUSTANG_PATCH
+          git apply --check "$RUNNER_TEMP/mustang-applicationid.patch"
+          git apply "$RUNNER_TEMP/mustang-applicationid.patch"
+          git diff --check
+          git diff --stat
+          git add -- app/build.gradle.kts app/src/main/AndroidManifest.xml app/src/main/java/net/prototux/aare/host/CarControlProvider.kt
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Configure Mustang GT app identity'
+          git push origin HEAD:refs/heads/mustang-applicationid
