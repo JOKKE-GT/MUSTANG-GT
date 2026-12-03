@@ -563,11 +563,20 @@ internal fun Dashboard(
             val layout = dashboardLayout(state.dashboardCards, 3, state.dashboardMapBig, shown)
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gutter)) {
                 layout.cards.forEachIndexed { i, card ->
-                    slot(card, when (layout.rank(i)) {
-                        0 -> Modifier.weight(1.6f).fillMaxWidth()
-                        1 -> Modifier.weight(1f).fillMaxWidth()
+                    val rank = layout.rank(i)
+                    val touch = LocalCarDimens.current.touchTarget
+                    val compactMedia = card == DashCard.MEDIA &&
+                        rank > 0 &&
+                        layout.cards[layout.big] == DashCard.MAP &&
+                        maxWidth >= touch * 3f + 240.dp
+
+                    slot(card, when {
+                        compactMedia -> Modifier.fillMaxWidth()
+                            .height(maxOf(112.dp, touch + 16.dp))
+                        rank == 0 -> Modifier.weight(1.6f).fillMaxWidth()
+                        rank == 1 -> Modifier.weight(1f).fillMaxWidth()
                         else -> Modifier.fillMaxWidth().height(180.dp)
-                    }, false)
+                    }, compactMedia)
                 }
             }
         } else if (narrow) {
