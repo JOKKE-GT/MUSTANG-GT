@@ -573,7 +573,7 @@ internal fun Dashboard(
 
                     slot(card, when {
                         compactMedia -> Modifier.fillMaxWidth()
-                            .height(maxOf(112.dp, touch + 16.dp))
+                            .height(maxOf(100.dp, touch + 16.dp))
                         rank == 0 -> Modifier.weight(1.6f).fillMaxWidth()
                         rank == 1 -> Modifier.weight(1f).fillMaxWidth()
                         else -> Modifier.fillMaxWidth().height(180.dp)
@@ -675,6 +675,7 @@ private fun NavCard(state: CarUiState, actions: CarActions, navMap: @Composable 
                 // Keep native navigation controls and route instructions unobstructed while driving.
                 if (!state.drivingRestricted) {
                     MustangWidget(Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 96.dp))
+                    MustangSpeedWidget(Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = 96.dp))
                 }
             }
         } else {
