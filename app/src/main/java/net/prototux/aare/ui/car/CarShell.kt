@@ -674,7 +674,7 @@ private fun NavCard(state: CarUiState, actions: CarActions, navMap: @Composable 
                 navMap(nav, Modifier.fillMaxSize())
                 // Keep native navigation controls and route instructions unobstructed while driving.
                 if (!state.drivingRestricted) {
-                    MustangWidget(Modifier.align(Alignment.TopStart).padding(10.dp))
+                    MustangWidget(Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 96.dp))
                 }
             }
         } else {
