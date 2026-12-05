@@ -42,3 +42,16 @@ internal fun MustangWidget(modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.labelMedium)
     }
 }
+
+/** Vehicle speed in km/h; never substitute phone speed or invented readings. */
+@Composable
+internal fun MustangSpeedWidget(modifier: Modifier = Modifier) {
+    val car by CarData.state.collectAsState()
+    val speed = if (car.connected) car.speed?.value?.metersPerSecond
+        ?.takeIf { it.isFinite() && it >= 0f }?.let { (it * 3.6f).roundToInt() } else null
+    Column(modifier.clip(RoundedCornerShape(12.dp))
+        .background(Color(0xB31A2028)).padding(horizontal = 10.dp, vertical = 6.dp)) {
+        Text(speed?.toString() ?: "—", color = Color.White, style = MaterialTheme.typography.titleMedium)
+        Text("km/h", color = Color.White, style = MaterialTheme.typography.labelSmall)
+    }
+}
