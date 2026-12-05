@@ -23,16 +23,15 @@ internal fun MustangWidget(modifier: Modifier = Modifier) {
         ?.takeIf { it.isFinite() && it in 0f..100f } else null
     val range = if (car.connected) car.fuel?.value?.rangeKm?.takeIf { it >= 0 } else null
     Column(
-        modifier.width(148.dp).clip(RoundedCornerShape(12.dp))
-            .background(Color(0xF21A2028)).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        modifier.width(116.dp).clip(RoundedCornerShape(12.dp))
+            .background(Color(0xB31A2028)).padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        Text("MUSTANG GT", color = Color.White, style = MaterialTheme.typography.labelLarge)
+        Text("MUSTANG GT", color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
         // Vehicle photograph will be added as a dedicated drawable resource.
-        Text("Batterij", color = Color(0xFFBBC5CF), style = MaterialTheme.typography.labelMedium)
         Text(percent?.let { "${it.roundToInt()}%" } ?: "— %", color = Color.White,
-            style = MaterialTheme.typography.headlineSmall)
-        Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp))
+            style = MaterialTheme.typography.titleMedium)
+        Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(3.dp))
             .background(Color(0xFF46515C))) {
             if (percent != null) {
                 Box(Modifier.fillMaxWidth(percent / 100f).fillMaxHeight()
@@ -40,6 +39,6 @@ internal fun MustangWidget(modifier: Modifier = Modifier) {
             }
         }
         Text(range?.let { "$it km" } ?: "— km", color = Color.White,
-            style = MaterialTheme.typography.bodyMedium)
+            style = MaterialTheme.typography.labelMedium)
     }
 }
