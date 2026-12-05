@@ -402,7 +402,7 @@ private fun RailContent(state: CarUiState, actions: CarActions, horizontal: Bool
             } }
             if (state.driverOnRight) status() else driverEnd()
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(appGap)) {
+                Row(Modifier.clip(RoundedCornerShape(0.dp)).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(appGap)) {
                     apps(if (tightBar) 0 else 2, !tighterBar, true)
                 }
             }
@@ -557,6 +557,7 @@ internal fun Dashboard(
     // The user's cards in order (Settings > Dashboard), as many as the screen has room for: the
     // first gets the big space, or the map wherever it is with Map always big.
     BoxWithConstraints(modifier) {
+        var expandedMedia by remember { mutableStateOf(false) }
         val dashboardWidth = maxWidth
         val narrow = dashboardWidth < 560.dp
         if (maxHeight > maxWidth * 1.2f && maxHeight >= 700.dp) {
@@ -571,7 +572,14 @@ internal fun Dashboard(
                         layout.cards[layout.big] == DashCard.MAP &&
                         dashboardWidth >= touch * 3f + 240.dp
 
-                    slot(card, when {
+                    if (compactMedia) {
+                        key(card) {
+                            MediaCard(state, actions, compact = !expandedMedia,
+                                modifier = if (expandedMedia) Modifier.weight(0.86f).fillMaxWidth()
+                                    else Modifier.fillMaxWidth().height(maxOf(100.dp, touch + 16.dp)),
+                                onToggle = { expandedMedia = !expandedMedia })
+                        }
+                    } else slot(card, when {
                         compactMedia -> Modifier.fillMaxWidth()
                             .height(maxOf(100.dp, touch + 16.dp))
                         rank == 0 -> Modifier.weight(1.6f).fillMaxWidth()
@@ -785,10 +793,10 @@ fun AppIcon(app: CarAppEntry, sizeDp: Int) {
 }
 
 @Composable
-private fun MediaCard(state: CarUiState, actions: CarActions, compact: Boolean, modifier: Modifier) {
+private fun MediaCard(state: CarUiState, actions: CarActions, compact: Boolean, modifier: Modifier, onToggle: (() -> Unit)? = null) {
     val np = state.nowPlaying
     val media = state.app(np?.appId ?: state.activeMediaAppId)
-    Card(modifier, onClick = { media?.let(actions::openApp) ?: actions.openLauncher() }) {
+    Card(modifier, onClick = onToggle ?: { media?.let(actions::openApp) ?: actions.openLauncher() }) {
         if (np?.art != null && !compact) {
             Image(np.art.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = 0.35f)
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.surfaceContainer))))
@@ -813,9 +821,13 @@ private fun MediaCard(state: CarUiState, actions: CarActions, compact: Boolean, 
         } else {
             Column(Modifier.fillMaxSize().padding(24.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Art(np, 72)
+                    Art(np, if (onToggle != null) 120 else 72)
                     Spacer(Modifier.width(16.dp))
                     if (media != null) AppIcon(media, 28)
+                    if (onToggle != null) {
+                        Spacer(Modifier.weight(1f))
+                        RoundIcon(Icons.Rounded.Map, "Vergroot kaart", filled = false, onClick = onToggle)
+                    }
                 }
                 Spacer(Modifier.weight(1f))
                 content()
