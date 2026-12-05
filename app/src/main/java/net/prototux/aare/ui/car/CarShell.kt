@@ -65,6 +65,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -401,8 +402,8 @@ private fun RailContent(state: CarUiState, actions: CarActions, horizontal: Bool
                 NotificationBell(state) { bell() }
             } }
             if (state.driverOnRight) status() else driverEnd()
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.clip(RoundedCornerShape(0.dp)).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(appGap)) {
+            Box(Modifier.weight(1f).clip(RoundedCornerShape(0.dp)), contentAlignment = Alignment.CenterStart) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(appGap)) {
                     apps(if (tightBar) 0 else 2, !tighterBar, true)
                 }
             }
@@ -557,7 +558,7 @@ internal fun Dashboard(
     // The user's cards in order (Settings > Dashboard), as many as the screen has room for: the
     // first gets the big space, or the map wherever it is with Map always big.
     BoxWithConstraints(modifier) {
-        var expandedMedia by remember { mutableStateOf(false) }
+        var expandedMedia by rememberSaveable { mutableStateOf(false) }
         val dashboardWidth = maxWidth
         val narrow = dashboardWidth < 560.dp
         if (maxHeight > maxWidth * 1.2f && maxHeight >= 700.dp) {
