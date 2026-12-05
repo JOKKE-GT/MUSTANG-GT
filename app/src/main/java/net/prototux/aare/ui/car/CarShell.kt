@@ -670,7 +670,13 @@ private fun NavCard(state: CarUiState, actions: CarActions, navMap: @Composable 
         } else if (nav != null && nav.kind == CarAppKind.STANDALONE) {
             StandaloneNavCard(nav, actions)
         } else if (nav != null) {
-            navMap(nav, Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize()) {
+                navMap(nav, Modifier.fillMaxSize())
+                // Keep native navigation controls and route instructions unobstructed while driving.
+                if (!state.drivingRestricted) {
+                    MustangWidget(Modifier.align(Alignment.TopStart).padding(10.dp))
+                }
+            }
         } else {
             val navApps = state.apps.filter { it.isNavigation }
             Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.Center) {
