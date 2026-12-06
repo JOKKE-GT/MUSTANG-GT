@@ -16,6 +16,7 @@ import net.prototux.aare.audio.MicRouter
 import net.prototux.aare.host.CarRuntime
 import net.prototux.aare.media.MediaHub
 import net.prototux.aare.ui.car.CarScreen
+import net.prototux.aare.ui.car.MustangDemoPreview
 
 /**
  * The car screen on the phone itself, without a car: to try apps, check the layout, or use
@@ -37,7 +38,11 @@ class CarPreviewActivity : ComponentActivity() {
         runtime.screenHeightDp = (dm.heightPixels / dm.density).toInt()
         runtime.microphone = { sink, stopped -> mic.open(sink, stopped) }
         runtime.start()
-        setContent { runtime.Root(Modifier.fillMaxSize().systemBarsPadding()) }
+        setContent {
+            MustangDemoPreview {
+                runtime.Root(Modifier.fillMaxSize().systemBarsPadding())
+            }
+        }
         // Through the dispatcher: with predictive back (targetSdk 36+ on Android 16) onBackPressed
         // is no longer called. Back walks the car screen back to the dashboard, then leaves.
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
