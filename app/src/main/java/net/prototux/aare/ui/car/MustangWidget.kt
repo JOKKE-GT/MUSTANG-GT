@@ -37,7 +37,7 @@ internal fun MustangWidget(modifier: Modifier = Modifier) {
         ?.takeIf { it.isFinite() && it in 0f..100f } else null
     val range = if (car.connected) car.fuel?.value?.rangeKm?.takeIf { it >= 0 } else null
     Column(
-        modifier.width(160.dp).clip(RoundedCornerShape(12.dp))
+        modifier.width(202.dp).clip(RoundedCornerShape(12.dp))
             .background(Color(0xB31A2028)).padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
@@ -47,9 +47,9 @@ internal fun MustangWidget(modifier: Modifier = Modifier) {
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (photo != null) Image(photo, contentDescription = "Mustang Mach-E GT", modifier = Modifier.width(78.dp).height(44.dp))
+            if (photo != null) Image(photo, contentDescription = "Mustang Mach-E GT", modifier = Modifier.width(104.dp).height(58.dp))
             Text(percent?.let { "${it.roundToInt()}%" } ?: "— %", color = Color.White,
-                style = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                style = MaterialTheme.typography.titleLarge.copy(fontSize = 26.sp, fontWeight = FontWeight.Bold), maxLines = 1)
         }
         Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp))
             .background(Color(0xFF46515C))) {
@@ -59,7 +59,7 @@ internal fun MustangWidget(modifier: Modifier = Modifier) {
             }
         }
         Text(range?.let { "$it km" } ?: "— km", color = Color.White,
-            style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp))
+            style = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp))
     }
 }
 
