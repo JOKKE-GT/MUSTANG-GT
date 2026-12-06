@@ -196,6 +196,17 @@ internal fun ContentArea(
                 val secondary = app?.let { state.app(state.secondaryAppId) }
                 when {
                     app != null && secondary != null -> SplitPane(app, secondary, state, actions, appContent, Modifier.fillMaxSize())
+                    app != null && app.isNavigation && !state.drivingRestricted -> Column(Modifier.fillMaxSize()) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically) {
+                            MustangWidget()
+                            MustangSpeedWidget()
+                        }
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            appContent(app, Modifier.fillMaxSize())
+                        }
+                    }
                     app != null -> appContent(app, Modifier.fillMaxSize())
                     launcherHome -> Launcher(state, actions, Modifier.fillMaxSize())
                     else -> Dashboard(state, actions, navMap, Modifier.fillMaxSize().padding(gutter))
