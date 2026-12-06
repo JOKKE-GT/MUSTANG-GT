@@ -196,15 +196,11 @@ internal fun ContentArea(
                 val secondary = app?.let { state.app(state.secondaryAppId) }
                 when {
                     app != null && secondary != null -> SplitPane(app, secondary, state, actions, appContent, Modifier.fillMaxSize())
-                    app != null && app.isNavigation && !state.drivingRestricted -> Column(Modifier.fillMaxSize()) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically) {
-                            MustangWidget()
-                            MustangSpeedWidget()
-                        }
-                        Box(Modifier.weight(1f).fillMaxWidth()) {
-                            appContent(app, Modifier.fillMaxSize())
+                    app != null && app.isNavigation -> Box(Modifier.fillMaxSize()) {
+                        appContent(app, Modifier.fillMaxSize())
+                        if (!state.drivingRestricted) {
+                            MustangWidget(Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 184.dp))
+                            MustangSpeedWidget(Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = 184.dp))
                         }
                     }
                     app != null -> appContent(app, Modifier.fillMaxSize())
@@ -694,8 +690,8 @@ private fun NavCard(state: CarUiState, actions: CarActions, navMap: @Composable 
                 navMap(nav, Modifier.fillMaxSize())
                 // Keep native navigation controls and route instructions unobstructed while driving.
                 if (!state.drivingRestricted) {
-                    MustangWidget(Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 96.dp))
-                    MustangSpeedWidget(Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = 96.dp))
+                    MustangWidget(Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 184.dp))
+                    MustangSpeedWidget(Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = 184.dp))
                 }
             }
         } else {
