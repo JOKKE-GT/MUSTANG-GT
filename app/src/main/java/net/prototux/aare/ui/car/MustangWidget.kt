@@ -3,7 +3,6 @@ package net.prototux.aare.ui.car
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -88,7 +87,7 @@ internal fun MustangWidget(modifier: Modifier = Modifier) {
             if (demo != null) {
                 Text(if (demo.sample != null) "DEMO STOP" else "DEMO START",
                     modifier = Modifier.clip(RoundedCornerShape(4.dp))
-                        .background(Color(0xFF49321D)).clickable(onClick = demo.toggle).padding(horizontal = 5.dp, vertical = 4.dp),
+                        .background(Color(0xFF49321D)).carClickable(RoundedCornerShape(4.dp), onClick = demo.toggle).padding(horizontal = 5.dp, vertical = 4.dp),
                     color = Color(0xFFFFB85C), style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold, maxLines = 1)
             }
