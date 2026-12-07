@@ -34,15 +34,17 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import net.prototux.aare.car.CarData
 import kotlin.math.roundToInt
+import kotlin.math.abs
 
-private data class MustangDemoSample(val percent: Float, val rangeKm: Int, val speedKmh: Int)
+private data class MustangDemoSample(val percent: Float, val rangeKm: Int, val speedKmh: Int, val accelerationG: Float)
 private data class MustangDemoControls(val sample: MustangDemoSample?, val toggle: () -> Unit)
 private val LocalMustangDemo = compositionLocalOf<MustangDemoControls?> { null }
 
 // Short, accelerated test cycle. This never updates CarData or the hosted navigation app.
 private val demoSpeeds = listOf(0, 10, 25, 40, 55, 70, 90, 110, 120, 100, 80, 60, 40, 20, 0, 0)
 private fun demoSample(step: Int): MustangDemoSample =
-    MustangDemoSample(78f - step / 5f, 342 - step, demoSpeeds[step])
+    MustangDemoSample(78f - step / 5f, 342 - step, demoSpeeds[step],
+        (demoSpeeds[step] - demoSpeeds[(step + demoSpeeds.size - 1) % demoSpeeds.size]) / (3.6f * 0.7f * 9.81f))
 
 /** Only CarPreviewActivity installs this provider. The real car runtime defaults to no demo. */
 @Composable
@@ -68,6 +70,66 @@ internal fun MustangDemoPreview(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalMustangDemo provides controls, content = content)
 }
 
+/**
+ * Estimate longitudinal acceleration from two consecutive, time-stamped vehicle speed readings.
+ * No synthetic values are written to CarData; stale or invalid readings extinguish the accent.
+ */
+@Composable
+private fun untamedAccelerationG(): Float {
+    val car by CarData.state.collectAsState()
+    val demo = LocalMustangDemo.current.takeUnless { car.connected }?.sample
+    val current = car.speed.takeIf { car.connected }
+    var previous by remember(car.connected) { mutableStateOf<CarData.Timed<CarData.Speed>?>(null) }
+    var acceleration by remember(car.connected) { mutableStateOf(0f) }
+    LaunchedEffect(car.connected, current) {
+        val old = previous
+        val dt = if (old != null && current != null) (current.atMillis - old.atMillis) / 1000f else 0f
+        val fresh = current != null && System.currentTimeMillis() - current.atMillis in 0L..2000L
+        acceleration = if (fresh && current != null && old != null && dt in 0.1f..2f &&
+            current.value.metersPerSecond.isFinite() && old.value.metersPerSecond.isFinite() &&
+            current.value.metersPerSecond >= 0f && old.value.metersPerSecond >= 0f) {
+            ((current.value.metersPerSecond - old.value.metersPerSecond) / dt / 9.81f).coerceIn(-1.5f, 1.5f)
+        } else 0f
+        previous = current
+        delay(2000)
+        acceleration = 0f
+    }
+    return demo?.accelerationG ?: acceleration
+}
+
+@Composable
+private fun UntamedAccent(accelerationG: Float, mirrored: Boolean, modifier: Modifier = Modifier) {
+    val progress by animateFloatAsState(
+        targetValue = (abs(accelerationG) / 0.8f).coerceIn(0f, 1f),
+        animationSpec = tween(300), label = "untamedAcceleration"
+    )
+    Canvas(modifier.height(23.dp)) {
+        fun x(fraction: Float) = size.width * if (mirrored) 1f - fraction else fraction
+        repeat(3) { i ->
+            val y = size.height * (0.32f + i * 0.29f)
+            val start = 0.04f + i * 0.08f
+            val bend = 0.70f + i * 0.04f
+            val end = bend + 0.12f
+            val rise = size.height * 0.24f
+            val track = Path().apply {
+                moveTo(x(start), y)
+                lineTo(x(bend), y)
+                lineTo(x(end), y - rise)
+            }
+            drawPath(track, Color(0xFF70412A), style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round))
+            if (progress > 0f) {
+                val litEnd = start + (end - start) * progress
+                val lit = Path().apply {
+                    moveTo(x(start), y)
+                    lineTo(x(minOf(litEnd, bend)), y)
+                    if (litEnd > bend) lineTo(x(litEnd), y - rise * (litEnd - bend) / (end - bend))
+                }
+                drawPath(lit, Color(0xFFFF963F), style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
+            }
+        }
+    }
+}
+
 /** Live readings by default. Explicitly labelled simulation exists only in disconnected preview. */
 @Composable
 internal fun MustangWidget(modifier: Modifier = Modifier) {
@@ -75,10 +137,11 @@ internal fun MustangWidget(modifier: Modifier = Modifier) {
     val demo = LocalMustangDemo.current.takeUnless { car.connected }
     val percent = demo?.sample?.percent ?: if (car.connected) car.energyModel?.value?.batteryPercent
         ?.takeIf { it.isFinite() && it in 0f..100f } else null
+    val accelerationG = untamedAccelerationG()
     val range = demo?.sample?.rangeKm ?: if (car.connected) car.fuel?.value?.rangeKm?.takeIf { it >= 0 } else null
     Column(
         modifier.width(202.dp).clip(RoundedCornerShape(12.dp))
-            .background(Color(0xB31A2028)).padding(8.dp),
+            .background(Color(0xE61A2028)).padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -92,6 +155,7 @@ internal fun MustangWidget(modifier: Modifier = Modifier) {
                     fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
+        UntamedAccent(accelerationG, mirrored = false, modifier = Modifier.width(110.dp))
         val photo = remember {
             val bytes = Base64.decode("UklGRq4DAABXRUJQVlA4WAoAAAAQAAAAWwAAMQAAQUxQSCQBAAARP6CmbSQ2dzRuuq9bi4gA+ydagCvJtqpqXY3P5VmKkzqkDqlD6twYO/v/69o++1ka0f8JwH+80GyNx5vxuFUMBBTWmpLDSckyo1aaMk5tE/kzZZ9ZfPkXcVbZ1It4Ha45Mc8spicXffDUiT3MsTz46NplqJNRJ9vDTDlnZViS6et2M2nnkrSx2LAclyepTkxdzM6K9MXQR2QuZyYsFEaOsE8Ae0E1AAdBO2FkAzdJHnCXVJN3EDaX9AnkhSktyAcg6RPAMxJeRHwBuEdcVRxdtLEZgD4RhRYABM3RRRvpAlBnogqSg+KILSxZAKCKOaTXWa46rgfmZ4pOsVgMgkGcy3WI223GNmJPkS6483EektXqMimB/xiZQaxaXa8dSw6gLPy+VlA4IGQCAADwDwCdASpcADIAPwFusFErJiSirBOcQWAgCWcA0jm9cZ8dXdLpo6tHvtk4fLkkt++v7ddsJHYEuboaubh9zmm+wVoWhcLSR9lxYYQ/0lsLZc4g1k0EaGrGu7gREN+OLXfSNkzvlcPdQMLlSyF3+RFdq8ybV1geJX3ft6Hmp4S0LoaaJVEcVWugAP74R7H0XN0zX/AyEWcg+jJwnDEN7O8q6sFHzI4zsv4c4MlqABIjt8Wv6lcFPdTPAU0cQw7Gm9ddnCzyfUXKhUP9+228O3PevqYtRbYJXNt+AMrqfDCx1mHL+Zyztz9GMPpg2FIbUPz7VrSYD1tYiOZr4DDGs3Qnd9tey/xNsI0x6uGoi4SoxlZuYYCCIBtvLs73CPFpRIVq9Pj/tBa55oX5Y6+Gz1nF6RehB0kVzCGjkTQT8GJpvcDJvKQBSEALprJTKkW+HtO0yRmedJVGiqMmrxkgmSSgEeBosWG6+d53MDTd5hQTOwON7xHu1Uqw+QppQRoCvpVqvp2vQ3sT0a9YowZi/x0gGwzW8ur4PhfmYab2L08MNiB7WYWG0LDd25owkAdIu1TbtPtd5kJPXJ22Q2a+fZhlXsSiVF4qBTOHQxAZHzAb3Vjx4NDbVJ76QRpxWqrT415B/HvbkQB6a9QR9I+dV9JUYEyIYtAUDfdMO5oCl7C5ynsb8W56vkrOTVB69exREW6EEn9HUTpXqkBxu2w7hTMQnS7kCgpFi3DfHID1Ittu6wqOt1OpkMyB6QbhQpYgQGvkcRzv/9S69dr1mItMKCngcQ4r5zOZBBaMV63FKMqwEC74AAA=", Base64.DEFAULT)
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
@@ -120,34 +184,11 @@ internal fun MustangSpeedWidget(modifier: Modifier = Modifier) {
     val demo = LocalMustangDemo.current.takeUnless { car.connected }?.sample
     val speed = demo?.speedKmh ?: if (car.connected) car.speed?.value?.metersPerSecond
         ?.takeIf { it.isFinite() && it >= 0f }?.let { (it * 3.6f).roundToInt() } else null
-    Column(modifier.clip(RoundedCornerShape(12.dp))
-        .background(Color(0xB31A2028)).padding(horizontal = 10.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        val progress by animateFloatAsState(
-            targetValue = ((speed ?: 0) / 200f).coerceIn(0f, 1f),
-            animationSpec = tween(350), label = "untamedSpeed"
-        )
-        Canvas(Modifier.width(64.dp).height(18.dp)) {
-            repeat(3) { i ->
-                val y = size.height * (0.25f + i * 0.30f)
-                val start = size.width * (0.06f + i * 0.12f)
-                val bend = start + size.width * 0.12f
-                val end = size.width * 0.96f
-                val track = Path().apply {
-                    moveTo(start, y - size.height * 0.16f)
-                    lineTo(bend, y)
-                    lineTo(end, y)
-                }
-                drawPath(track, Color(0xFF594139), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
-                if (progress > 0f) {
-                    val lit = Path().apply {
-                        moveTo(end, y)
-                        lineTo(end - (end - bend) * progress, y)
-                    }
-                    drawPath(lit, Color(0xFFFF923F), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
-                }
-            }
-        }
-        Text(speed?.toString() ?: "—", color = Color.White, style = MaterialTheme.typography.titleLarge.copy(fontSize = 26.sp, fontWeight = FontWeight.Bold))
+    val accelerationG = untamedAccelerationG()
+    Column(modifier.width(112.dp).clip(RoundedCornerShape(12.dp))
+        .background(Color(0xE61A2028)).padding(horizontal = 10.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        UntamedAccent(accelerationG, mirrored = true, modifier = Modifier.width(90.dp))
+        Text(speed?.toString() ?: "—", color = Color.White, style = MaterialTheme.typography.titleLarge.copy(fontSize = 34.sp, fontWeight = FontWeight.Bold))
         Text(if (demo != null) "DEMO km/h" else "km/h", color = if (demo != null) Color(0xFFFFB85C) else Color.White, style = MaterialTheme.typography.labelSmall)
     }
 }
