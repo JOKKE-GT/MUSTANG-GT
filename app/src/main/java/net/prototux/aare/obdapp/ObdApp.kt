@@ -49,7 +49,8 @@ object ObdApp {
 
     val trip = Trip()
     private var gears = GearLearner()
-    val tests = SpeedTests()
+    // A parked report cannot establish that the next run takes place on a closed course.
+    val tests = SpeedTests(allowAcceleration = false)
     val laps = LapTimer()
     val dyno = Dyno()
     val g = GForce()

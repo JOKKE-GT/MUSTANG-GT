@@ -1120,7 +1120,7 @@ class CarSession(
 
     private val sensorListener = object : SensorChannel.Listener {
         override fun onSensors(batch: SensorBatch) {
-            CarData.update(batch) // every sensor, for car apps and the assistant
+            CarData.update(batch, owner = this@CarSession) // every sensor, for car apps and the assistant
             var carSensors = false
             batch.locationDataList.lastOrNull()?.let { l ->
                 runtime.carLocation = Location("car").apply {
@@ -1138,13 +1138,16 @@ class CarSession(
                 }
                 carSensors = true
             }
-            batch.compassDataList.lastOrNull()?.let { runtime.carHeading = it.bearingE6 / 1e6f; carSensors = true }
+            batch.compassDataList.lastOrNull()?.let { compass ->
+                runtime.carHeading = compass.takeIf { it.hasBearingE6() }?.let { it.bearingE6 / 1e6f }
+                carSensors = true
+            }
             if (carSensors) runtime.carSensorsChanged()
             batch.nightModeDataList.lastOrNull()?.let { n ->
                 main.post { runtime.carNightMode(n.nightMode) }
             }
             batch.drivingStatusDataList.lastOrNull()?.let { d ->
-                main.post { runtime.carDriving(d.status != 0) }
+                if (d.hasStatus()) main.post { runtime.carDriving(d.status != 0) }
             }
         }
     }

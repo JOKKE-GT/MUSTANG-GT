@@ -18,7 +18,7 @@ import net.prototux.aare.ui.theme.AareTheme
  * What kind of app an entry in the launcher is, which decides where its UI goes. [EXIT] has no UI:
  * it hands the screen back to the car's own.
  */
-enum class CarAppKind { NAVIGATION, MEDIA, TEMPLATED, ASSISTANT, MESSAGING, PHONE_SCREEN, BROWSER, CAR_DATA, HOME, OBD, STANDALONE, PHONE, SETTINGS, NOTIFICATIONS, EXIT }
+enum class CarAppKind { NAVIGATION, MEDIA, TEMPLATED, ASSISTANT, MESSAGING, PHONE_SCREEN, BROWSER, CAR_DATA, PERFORMANCE, HOME, OBD, STANDALONE, PHONE, SETTINGS, NOTIFICATIONS, EXIT }
 
 /** One launchable app on the car screen. */
 @Stable
@@ -93,14 +93,17 @@ class CarUiState {
     val apps = mutableStateListOf<CarAppEntry>()
     /** Ids of built-in apps (CarRuntime.HIDEABLE_BUILTIN_IDS) the user hid from the app grid only. */
     var launcherHidden by mutableStateOf<Set<String>>(emptySet())
-    /** What the app grid and launcher list show: [apps] without the ones in [launcherHidden]. */
-    val launcherApps: List<CarAppEntry> get() = apps.withoutLauncherHidden(launcherHidden)
+    /** Performance is offered in the app grid only, so it cannot change the navigation rail. */
+    internal var performanceEntry by mutableStateOf<CarAppEntry?>(null)
+    val launcherApps: List<CarAppEntry> get() =
+        listOfNotNull(performanceEntry.takeIf { performanceAvailable }) + apps.withoutLauncherHidden(launcherHidden)
     var nowPlaying by mutableStateOf<NowPlaying?>(null)
     /** The navigation app whose map is shown on the dashboard. */
     var activeNavAppId by mutableStateOf<String?>(null)
     /** The media app the dashboard's media card controls. */
     var activeMediaAppId by mutableStateOf<String?>(null)
     val notices = mutableStateListOf<CarNotice>()
+    internal var performanceAvailable by mutableStateOf(false)
     var drivingRestricted by mutableStateOf(false)
     var headUnitName by mutableStateOf("")
     var listening by mutableStateOf(false)
@@ -179,6 +182,7 @@ class CarUiState {
     var controlScale by mutableStateOf(1f)
 
     fun app(id: String?): CarAppEntry? = apps.firstOrNull { it.id == id }
+        ?: performanceEntry?.takeIf { it.id == id && performanceAvailable }
 }
 
 /** The smart-home buttons and values the car shows. */

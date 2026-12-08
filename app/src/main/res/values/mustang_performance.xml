@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mustang_performance">Performance</string>
+    <string name="mustang_back">Back</string>
+    <string name="mustang_reset">Reset records</string>
+    <string name="mustang_start_demo">Start demo</string>
+    <string name="mustang_stop_demo">Stop demo</string>
+    <string name="mustang_measured">Measured</string>
+    <string name="mustang_calculated">Calculated</string>
+    <string name="mustang_simulated">Simulated</string>
+    <string name="mustang_g_force">G-forces</string>
+    <string name="mustang_longitudinal">Longitudinal</string>
+    <string name="mustang_lateral">Lateral</string>
+    <string name="mustang_speed">Speed</string>
+    <string name="mustang_acceleration">Acceleration timing</string>
+    <string name="mustang_acceleration_demo_only">Timing is available in demo mode only.</string>
+    <string name="mustang_0_100">0–100 km/h</string>
+    <string name="mustang_80_120">80–120 km/h</string>
+    <string name="mustang_orientation">Orientation</string>
+    <string name="mustang_heading">Heading</string>
+    <string name="mustang_altitude">Altitude</string>
+    <string name="mustang_grade">Road grade estimate</string>
+    <string name="mustang_pitch">Pitch</string>
+    <string name="mustang_roll">Roll</string>
+    <string name="mustang_power">Power and regeneration</string>
+    <string name="mustang_drive_power">Drive power</string>
+    <string name="mustang_metric_hp">Metric horsepower</string>
+    <string name="mustang_hp_unit">PS</string>
+    <string name="mustang_regeneration">Regeneration</string>
+    <string name="mustang_power_unavailable">Unavailable without a verified vehicle power signal.</string>
+    <string name="mustang_max_value">Max %1$s %2$s</string>
+    <string name="mustang_best_time">Best %1$.2f s</string>
+    <string name="mustang_timing">Timing…</string>
+    <string name="mustang_closed_course_required">Requires a verified closed course</string>
+</resources>

@@ -13,6 +13,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.asImageBitmap
 import android.graphics.BitmapFactory
+import android.os.SystemClock
 import android.util.Base64
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -36,38 +37,74 @@ import net.prototux.aare.car.CarData
 import kotlin.math.roundToInt
 import kotlin.math.abs
 
-private data class MustangDemoSample(val percent: Float, val rangeKm: Int, val speedKmh: Int, val accelerationG: Float)
-private data class MustangDemoControls(val sample: MustangDemoSample?, val toggle: () -> Unit)
-private val LocalMustangDemo = compositionLocalOf<MustangDemoControls?> { null }
+internal data class MustangDemoControls(
+    val sample: MustangDemoSample?,
+    val records: MustangDemoRecords,
+    val toggle: () -> Unit,
+    val reset: () -> Unit,
+)
 
-// Short, accelerated test cycle. This never updates CarData or the hosted navigation app.
-private val demoSpeeds = listOf(0, 10, 25, 40, 55, 70, 90, 110, 120, 100, 80, 60, 40, 20, 0, 0)
-private fun demoSample(step: Int): MustangDemoSample =
-    MustangDemoSample(78f - step / 5f, 342 - step, demoSpeeds[step],
-        (demoSpeeds[step] - demoSpeeds[(step + demoSpeeds.size - 1) % demoSpeeds.size]) / (3.6f * 0.7f * 9.81f))
+internal val LocalMustangDemo = compositionLocalOf<MustangDemoControls?> { null }
 
 /** Only CarPreviewActivity installs this provider. The real car runtime defaults to no demo. */
 @Composable
 internal fun MustangDemoPreview(content: @Composable () -> Unit) {
     val car by CarData.state.collectAsState()
-    var enabled by remember { mutableStateOf(false) }
-    var step by remember { mutableStateOf(0) }
-    LaunchedEffect(enabled, car.connected) {
-        step = 0
-        if (car.connected) {
-            enabled = false
-        } else if (enabled) {
+    var enabled by remember(car.connectionId) { mutableStateOf(false) }
+    var sample by remember(car.connectionId) { mutableStateOf<MustangDemoSample?>(null) }
+    var records by remember(car.connectionId) { mutableStateOf(MustangDemoRecords()) }
+    var recorder by remember(car.connectionId) { mutableStateOf(MustangDemoRecorder()) }
+    val session = car.connectionId
+    fun demoAllowed() = CarData.state.value.let { !it.connected && it.connectionId == session }
+    LaunchedEffect(enabled, car.connected, session) {
+        if (enabled && demoAllowed()) {
+            var step = 1
             while (true) {
-                delay(700)
-                step = (step + 1) % demoSpeeds.size
+                delay(DEMO_INTERVAL_MS)
+                if (!demoAllowed()) break
+                val next = mustangDemoSample(step++, SystemClock.elapsedRealtime())
+                sample = next
+                records = recorder.record(next)
             }
         }
     }
     val controls = if (car.connected) null else MustangDemoControls(
-        sample = if (enabled) demoSample(step) else null,
-        toggle = { step = 0; enabled = !enabled }
+        sample = sample.takeIf { enabled },
+        records = records,
+        toggle = {
+            if (demoAllowed()) {
+                enabled = !enabled
+                recorder = MustangDemoRecorder()
+                val initial = if (enabled) mustangDemoSample(0, SystemClock.elapsedRealtime()) else null
+                sample = initial
+                records = initial?.let(recorder::record) ?: MustangDemoRecords()
+            }
+        },
+        reset = {
+            if (enabled && demoAllowed()) {
+                recorder = MustangDemoRecorder()
+                records = MustangDemoRecords()
+            }
+        },
     )
-    CompositionLocalProvider(LocalMustangDemo provides controls, content = content)
+    CompositionLocalProvider(LocalMustangDemo provides controls) {
+        MustangDemoFrame(content)
+    }
+}
+
+@Composable
+internal fun MustangDemoFrame(content: @Composable () -> Unit) {
+    val demo = LocalMustangDemo.current
+    Box(Modifier.fillMaxSize()) {
+        content()
+        if (demo?.sample != null) {
+            Text("DEMO", Modifier.align(Alignment.TopCenter).systemBarsPadding()
+                .padding(top = 4.dp).clip(RoundedCornerShape(6.dp)).background(Color(0xFF21170E))
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+                color = Color(0xFFFFB85C), style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold)
+        }
+    }
 }
 
 /**

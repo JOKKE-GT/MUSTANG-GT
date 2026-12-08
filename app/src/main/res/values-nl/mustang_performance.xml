@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mustang_performance">Performance</string>
+    <string name="mustang_back">Terug</string>
+    <string name="mustang_reset">Records wissen</string>
+    <string name="mustang_start_demo">Demo starten</string>
+    <string name="mustang_stop_demo">Demo stoppen</string>
+    <string name="mustang_measured">Gemeten</string>
+    <string name="mustang_calculated">Berekend</string>
+    <string name="mustang_simulated">Gesimuleerd</string>
+    <string name="mustang_g_force">G-krachten</string>
+    <string name="mustang_longitudinal">Longitudinaal</string>
+    <string name="mustang_lateral">Lateraal</string>
+    <string name="mustang_speed">Snelheid</string>
+    <string name="mustang_acceleration">Acceleratietijden</string>
+    <string name="mustang_acceleration_demo_only">Tijdmeting is alleen beschikbaar in de demomodus.</string>
+    <string name="mustang_0_100">0–100 km/u</string>
+    <string name="mustang_80_120">80–120 km/u</string>
+    <string name="mustang_orientation">Oriëntatie</string>
+    <string name="mustang_heading">Kompas</string>
+    <string name="mustang_altitude">Hoogte</string>
+    <string name="mustang_grade">Geschatte helling</string>
+    <string name="mustang_pitch">Pitch</string>
+    <string name="mustang_roll">Roll</string>
+    <string name="mustang_power">Vermogen en recuperatie</string>
+    <string name="mustang_drive_power">Aandrijfvermogen</string>
+    <string name="mustang_metric_hp">Paardenkracht</string>
+    <string name="mustang_hp_unit">pk</string>
+    <string name="mustang_regeneration">Recuperatie</string>
+    <string name="mustang_power_unavailable">Niet beschikbaar zonder een gevalideerd vermogenssignaal.</string>
+    <string name="mustang_max_value">Max. %1$s %2$s</string>
+    <string name="mustang_best_time">Beste %1$.2f s</string>
+    <string name="mustang_timing">Meting loopt…</string>
+    <string name="mustang_closed_course_required">Alleen op een geverifieerd afgesloten traject</string>
+</resources>

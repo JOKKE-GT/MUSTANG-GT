@@ -137,17 +137,25 @@ class Braking(private val from: Float = 100f) : SpeedTest(ObdHistory.Kind.BRAKE_
     }
 }
 
-class SpeedTests {
+class SpeedTests(private val allowAcceleration: Boolean = true) {
     val zeroTo100 = Acceleration(ObdHistory.Kind.ZERO_100, 0f, 100f)
     val from80To120 = Acceleration(ObdHistory.Kind.KMH_80_120, 80f, 120f)
     val quarterMile = QuarterMile()
     val braking = Braking()
     val all: List<SpeedTest> = listOf(zeroTo100, from80To120, quarterMile, braking)
 
-    fun feed(kmh: Float?, ms: Long) { if (kmh != null) all.forEach { it.feed(kmh, ms) } }
+    fun allows(test: SpeedTest): Boolean = allowAcceleration || test === braking
+
+    fun feed(kmh: Float?, ms: Long) {
+        if (kmh == null) return
+        all.forEach { test ->
+            if (allows(test)) test.feed(kmh, ms) else if (test.armed) test.disarm()
+        }
+    }
 
     /** A tap on a run: arms it (and disarms the others), or disarms it if it was armed. */
     fun toggle(t: SpeedTest) {
+        if (!allows(t)) return
         val was = t.armed
         all.forEach { it.disarm() }
         if (!was) t.arm()

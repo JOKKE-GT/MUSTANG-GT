@@ -95,6 +95,7 @@ internal fun TrackTab(wide: Boolean) {
 
 @Composable
 private fun TestTile(t: SpeedTest, now: Long, modifier: Modifier) {
+    val enabled = ObdApp.tests.allows(t)
     val running = t.runningSeconds(now)
     val value = when {
         running != null && t is QuarterMile -> "%.0f m".format(t.traveled)
@@ -114,8 +115,10 @@ private fun TestTile(t: SpeedTest, now: Long, modifier: Modifier) {
         SpeedTest.State.RUNNING -> stringResource(R.string.obd_test_running)
     }
     val best = t.best?.let { stringResource(R.string.obd_best, if (t is Braking) "%.1f m".format(it) else "%.2f s".format(it)) }
-    Stat(kindName(t.kind), value, modifier, alert = t.armed, onClick = { ObdApp.edit { tests.toggle(t) } },
-        footer = listOfNotNull(state, best).joinToString(" · "))
+    val footer = if (enabled) listOfNotNull(state, best).joinToString(" · ")
+        else stringResource(R.string.mustang_closed_course_required)
+    Stat(kindName(t.kind), value, modifier, alert = enabled && t.armed,
+        onClick = if (enabled) ({ ObdApp.edit { tests.toggle(t) } }) else null, footer = footer)
 }
 
 /** The G diagram: rings at 0.5 and 1 G, the recent trail and the current dot (right = right turn, up = speeding up). */

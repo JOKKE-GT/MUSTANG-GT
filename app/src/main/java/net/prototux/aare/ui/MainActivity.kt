@@ -1860,7 +1860,7 @@ private fun CarDataCard() {
         DataRow(stringResource(R.string.car_data_fuel), car.fuel?.let { f ->
             listOfNotNull(f.value.levelPercent?.let { "$it%" }, f.value.rangeKm?.let { "$it km" }, if (f.value.low == true) stringResource(R.string.car_data_low) else null)
                 .joinToString(" · ").ifBlank { null } })
-        DataRow(stringResource(R.string.car_data_compass), car.compass?.let { "%.0f°".format(it.value.bearingDeg) })
+        DataRow(stringResource(R.string.car_data_compass), car.compass?.value?.bearingDeg?.let { "%.0f°".format(it) })
         DataRow(stringResource(R.string.car_data_satellites), car.satellites?.let { s -> "${s.value.inUse}" + (s.value.inView?.let { " / $it" } ?: "") })
         DataRow(stringResource(R.string.car_data_environment), car.environment?.let { e ->
             listOfNotNull(e.value.temperatureC?.let { "%.1f °C".format(it) }, e.value.pressureKpa?.let { "%.0f kPa".format(it) }, e.value.rain?.let { if (it > 0) stringResource(R.string.car_data_rain) else null })

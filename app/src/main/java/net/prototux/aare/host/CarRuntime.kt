@@ -59,6 +59,13 @@ import net.prototux.aare.launch.isStandaloneNavigation
 import net.prototux.aare.launch.StandalonePlaybackGuard
 import net.prototux.aare.launch.standaloneDisplay
 import net.prototux.aare.notify.PhoneGuidance
+import net.prototux.aare.car.CarData
+import net.prototux.aare.car.LivePerformance
+import net.prototux.aare.car.PERFORMANCE_FRESH_MS
+import net.prototux.aare.car.PerformanceMonitor
+import net.prototux.aare.car.PerformancePeaks
+import net.prototux.aare.car.performanceAccessible
+import net.prototux.aare.ui.car.MustangPerformanceScreen
 import net.prototux.aare.ui.car.BrowserScreen
 import net.prototux.aare.ui.car.CarActions
 import net.prototux.aare.ui.car.CarAppEntry
@@ -119,8 +126,40 @@ class CarRuntime(
 ) : HostEnvironment {
 
     val ui = CarUiState()
+    private val performanceMonitor = PerformanceMonitor()
+    private var performance by mutableStateOf(LivePerformance())
+    private var previousPerformanceScreen: CarScreen = CarScreen.Dashboard
     val icons = IconLoader(context, this)
     private val main = Handler(Looper.getMainLooper())
+
+    private fun canOpenPerformance(now: Long = System.currentTimeMillis()): Boolean =
+        performanceAccessible(CarData.state.value, preview = !primary,
+            restricted = carDriving || ui.drivingRestricted, now = now)
+
+    private fun updatePerformanceAccess(now: Long = System.currentTimeMillis()) {
+        ui.performanceAvailable = canOpenPerformance(now)
+        if (!ui.performanceAvailable && ui.screen == CarScreen.App(PERFORMANCE_ID)) actions.goHome()
+    }
+
+    private suspend fun watchPerformance() {
+        CarData.state.collectLatest { car ->
+            val expiries = if (primary && car.connected) {
+                listOfNotNull(car.speed?.atMillis, car.compass?.atMillis, car.altitudeMeters?.atMillis)
+                    .map { it + PERFORMANCE_FRESH_MS + 1 }.distinct().sorted()
+            } else emptyList()
+            fun refresh() {
+                val now = System.currentTimeMillis()
+                updatePerformanceAccess(now)
+                if (primary) performance = performanceMonitor.update(car, now)
+            }
+            refresh()
+            for (expiry in expiries) {
+                val remaining = expiry - System.currentTimeMillis()
+                if (remaining > 0) delay(remaining)
+                refresh()
+            }
+        }
+    }
 
     /** Hosted car app connections by entry id. */
     private val connections = mutableStateMapOf<String, CarAppConnection>()
@@ -422,6 +461,7 @@ class CarRuntime(
         val restricted = carDriving && !settings.ignoreDriving
         val changed = ui.drivingRestricted != restricted
         ui.drivingRestricted = restricted
+        updatePerformanceAccess()
         // A phone assistant shown through the launcher is parked only, like other launched apps.
         if (ui.drivingRestricted) ui.assistantStandalonePkg = null
         // The Cockpit's track pages (timed runs, lap timer, dyno) are parked only too.
@@ -537,6 +577,7 @@ class CarRuntime(
         scheduleMidnightRefresh()
         scope.launch { media.apps.collectLatest { refreshApps() } }
         scope.launch { watchCalls() }
+        scope.launch { watchPerformance() }
         // Parked-only launched apps stay paused while driving (not in passenger mode), on screen or not.
         scope.launch {
             snapshotFlow { if (ui.drivingRestricted) parkedOnlyPackages() else emptySet() }
@@ -668,6 +709,8 @@ class CarRuntime(
         if (settings.carDataApp) {
             entries += CarAppEntry(CAR_DATA_ID, context.packageName, context.getString(R.string.car_data_app_label), builtinIcon(R.drawable.ic_car_data), CarAppKind.CAR_DATA)
         }
+        ui.performanceEntry = CarAppEntry(PERFORMANCE_ID, context.packageName, context.getString(R.string.mustang_performance),
+            builtinIcon(R.drawable.ic_car_data), CarAppKind.PERFORMANCE)
         for (m in messaging) {
             if (m.packageName in hidden || entries.any { it.packageName == m.packageName }) continue
             entries += CarAppEntry(messagingId(m.packageName), m.packageName, m.label, m.icon, CarAppKind.MESSAGING)
@@ -952,6 +995,14 @@ class CarRuntime(
         override fun openApp(app: CarAppEntry) {
             // No screen of its own and not a recent app: the projection stays as it is until the car takes focus.
             if (app.kind == CarAppKind.EXIT) { exitToCar?.invoke(); return }
+            if (app.kind == CarAppKind.PERFORMANCE) {
+                if (ui.screen != CarScreen.App(PERFORMANCE_ID) && canOpenPerformance()) {
+                    previousPerformanceScreen = ui.screen
+                    closeSplit()
+                    ui.screen = CarScreen.App(PERFORMANCE_ID)
+                }
+                return
+            }
             start(app)
             showApp(app.id)
             ui.recentAppIds.remove(app.id)
@@ -1096,6 +1147,10 @@ class CarRuntime(
     fun back() {
         if (ui.assistantStandalonePkg != null) { ui.assistantStandalonePkg = null; return }
         if (ui.assistantAppId != null) { stopAssistant(); return }
+        if (ui.screen == CarScreen.App(PERFORMANCE_ID)) {
+            ui.screen = previousPerformanceScreen
+            return
+        }
         val secondaryId = ui.secondaryAppId
         if (secondaryId != null && ui.focusedPane == CarPane.SECONDARY) {
             // The secondary pane has no screen stack of the dashboard's own (it's not a CarScreen):
@@ -1154,6 +1209,17 @@ class CarRuntime(
                             }
                             CarAppKind.BROWSER -> BrowserScreen(this, ui.drivingRestricted, settings.browserUrl, mod)
                             CarAppKind.CAR_DATA -> CarDataScreen(mod)
+                            CarAppKind.PERFORMANCE -> if (ui.performanceAvailable) MustangPerformanceScreen(
+                                live = performance,
+                                onBack = ::back,
+                                onResetLive = {
+                                    if (canOpenPerformance()) {
+                                        performanceMonitor.resetPeaks()
+                                        performance = performance.copy(peaks = PerformancePeaks())
+                                    }
+                                },
+                                modifier = mod,
+                            )
                             CarAppKind.HOME -> HomeScreen(ui.home, actions, mod)
                             CarAppKind.OBD -> net.prototux.aare.ui.car.obd.ObdAppScreen(mod, ui.drivingRestricted, location = { carLocation })
                             CarAppKind.PHONE -> PhoneScreen(this, mod)
@@ -1202,6 +1268,7 @@ class CarRuntime(
         const val PHONE_SCREEN_ID = "phone-screen"
         const val BROWSER_ID = "browser"
         const val CAR_DATA_ID = "car-data"
+        const val PERFORMANCE_ID = "mustang-performance"
         const val HOME_ID = "home"
         const val OBD_ID = "obd"
         const val PHONE_ID = "phone"

@@ -108,7 +108,7 @@ class CarScreenMockups {
         if (screen != CarScreen.Dashboard) phoneGuidance = PhoneGuidance("mock", "maps", "Maps", "300 m", "Turn right onto Aarstrasse",
             "12 min · 8.4 km", arrow = null, distance = null, instruction = "Turn right onto Aarstrasse")
         weather = Weather(18, "°C", 1, day = !night)
-        nextEvent = NextEvent("Coffee with Sam", startMs = System.currentTimeMillis() + 45 * 60_000, allDay = false, location = "Bern")
+        nextEvents = listOf(NextEvent("Coffee with Sam", startMs = System.currentTimeMillis() + 45 * 60_000, allDay = false, location = "Bern"))
     }
 
     private fun app(id: String, label: String, kind: CarAppKind, color: Int) = CarAppEntry(id, "mock.$id", label, appIcon(label, color), kind)

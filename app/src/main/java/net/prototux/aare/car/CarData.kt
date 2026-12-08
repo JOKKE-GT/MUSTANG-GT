@@ -29,7 +29,7 @@ object CarData {
     data class Odometer(val km: Float, val tripKm: Float?)
     /** [rangeKm]: AAP's "range" has no unit suffix; the old car support library documents km. */
     data class Fuel(val levelPercent: Int?, val rangeKm: Int?, val low: Boolean?)
-    data class Compass(val bearingDeg: Float, val pitchDeg: Float?, val rollDeg: Float?)
+    data class Compass(val bearingDeg: Float?, val pitchDeg: Float?, val rollDeg: Float?)
     data class Environment(val temperatureC: Float?, val pressureKpa: Float?, /** 0 = dry, higher = heavier rain */ val rain: Int?)
     data class Hvac(val targetC: Float?, val currentC: Float?)
     data class DeadReckoning(val steeringAngleDeg: Float?, val wheelSpeedsMps: List<Float>)
@@ -53,6 +53,7 @@ object CarData {
     data class State(
         /** False until a car is connected; values below are then all null. */
         val connected: Boolean = false,
+        val connectionId: Long = 0,
         val identity: Identity? = null,
         /** Sensors the car advertises (not all of them ever report). */
         val advertised: Set<SensorType> = emptySet(),
@@ -66,6 +67,7 @@ object CarData {
         val gear: Timed<Int>? = null,
         val parkingBrake: Timed<Boolean>? = null,
         val compass: Timed<Compass>? = null,
+        val altitudeMeters: Timed<Float>? = null,
         val rpm: Timed<Float>? = null,
         val odometer: Timed<Odometer>? = null,
         val fuel: Timed<Fuel>? = null,
@@ -115,6 +117,7 @@ object CarData {
     private val loggedUnused = HashSet<String>()
     /** Whoever last called [discovered]: a quick reconnect's teardown must not [reset] a car the new session already found. */
     private var owner: Any? = null
+    private var connectionId = 0L
 
     fun addListener(l: Listener) { listeners.addIfAbsent(l) }
     fun removeListener(l: Listener) { listeners.remove(l) }
@@ -131,6 +134,7 @@ object CarData {
             loggedUnused.clear()
             _state.value = State(
                 connected = true,
+                connectionId = ++connectionId,
                 identity = Identity(hu.make.ifEmpty { response.make }, hu.model.ifEmpty { response.model },
                     hu.year.ifEmpty { response.year }.trim().toIntOrNull()),
                 // sensor_type is optional: an unknown type parses as unset and would read as the default (location).
@@ -157,25 +161,40 @@ object CarData {
         synchronized(lock) {
             if (owner != null && this.owner !== owner) return
             this.owner = null
-            _state.value = State()
+            _state.value = State(connectionId = connectionId)
         }
     }
 
     /** Folds a sensor batch into [state] and tells the listeners what changed. Returns the changed kinds. */
-    fun update(batch: SensorBatch): Set<Kind> {
+    fun update(batch: SensorBatch, owner: Any? = null): Set<Kind> {
         val now = System.currentTimeMillis()
         val changed = HashSet<Kind>()
         val next = synchronized(lock) {
+            if (owner != null && this.owner !== owner) return emptySet()
             var s = _state.value
             // A batch may hold several samples of a sensor: the last one is the newest.
-            if (batch.locationDataCount > 0) changed += Kind.LOCATION // the Location itself lives in CarRuntime
+            batch.locationDataList.lastOrNull()?.let { loc ->
+                val validFix = loc.hasLatitudeE7() && loc.hasLongitudeE7() &&
+                    loc.latitudeE7 in -900_000_000..900_000_000 &&
+                    loc.longitudeE7 in -1_800_000_000..1_800_000_000
+                val altitude = loc.takeIf { validFix && it.hasAltitudeE2() }
+                    ?.let { it.altitudeE2 / 100f }?.takeIf { it in -1000f..10_000f }
+                s = s.copy(altitudeMeters = altitude?.let { Timed(it, now) })
+                changed += Kind.LOCATION
+            }
             batch.compassDataList.lastOrNull()?.let { c ->
-                s = s.copy(compass = Timed(Compass(c.bearingE6 / 1e6f, if (c.hasPitchE6()) c.pitchE6 / 1e6f else null,
-                    if (c.hasRollE6()) c.rollE6 / 1e6f else null), now)); changed += Kind.COMPASS
+                val bearing = c.takeIf { it.hasBearingE6() }?.let { it.bearingE6 / 1e6f }
+                    ?.takeIf { it in 0f..360f }?.rem(360f)
+                s = s.copy(compass = Timed(Compass(bearing, if (c.hasPitchE6()) c.pitchE6 / 1e6f else null,
+                    if (c.hasRollE6()) c.rollE6 / 1e6f else null), now))
+                changed += Kind.COMPASS
             }
             batch.speedDataList.lastOrNull()?.let { v ->
-                s = s.copy(speed = Timed(Speed(v.speedE3 / 1e3f, if (v.hasCruiseEngaged()) v.cruiseEngaged else null,
-                    if (v.hasCruiseSetSpeed()) v.cruiseSetSpeed else null), now)); changed += Kind.SPEED
+                s = s.copy(speed = v.takeIf { it.hasSpeedE3() && it.speedE3 >= 0 }?.let {
+                    Timed(Speed(it.speedE3 / 1e3f, if (it.hasCruiseEngaged()) it.cruiseEngaged else null,
+                        if (it.hasCruiseSetSpeed()) it.cruiseSetSpeed else null), now)
+                })
+                changed += Kind.SPEED
             }
             batch.rpmDataList.lastOrNull()?.let { s = s.copy(rpm = Timed(it.rpmE3 / 1e3f, now)); changed += Kind.RPM }
             batch.odometerDataList.lastOrNull()?.let { o ->
@@ -185,8 +204,8 @@ object CarData {
                 s = s.copy(fuel = Timed(Fuel(if (f.hasFuelLevel()) f.fuelLevel else null, if (f.hasRange()) f.range else null,
                     if (f.hasLowFuelWarning()) f.lowFuelWarning else null), now)); changed += Kind.FUEL
             }
-            batch.parkingBrakeDataList.lastOrNull()?.let { s = s.copy(parkingBrake = Timed(it.parkingBrake, now)); changed += Kind.PARKING_BRAKE }
-            batch.gearDataList.lastOrNull()?.let { s = s.copy(gear = Timed(it.gear.number, now)); changed += Kind.GEAR }
+            batch.parkingBrakeDataList.lastOrNull()?.let { s = s.copy(parkingBrake = it.takeIf { it.hasParkingBrake() }?.let { Timed(it.parkingBrake, now) }); changed += Kind.PARKING_BRAKE }
+            batch.gearDataList.lastOrNull()?.let { s = s.copy(gear = it.takeIf { it.hasGear() }?.let { Timed(it.gear.number, now) }); changed += Kind.GEAR }
             batch.diagnosticsDataList.lastOrNull()?.let { s = s.copy(diagnostics = Timed(it.dtc.toByteArray(), now)); changed += Kind.DIAGNOSTICS }
             batch.nightModeDataList.lastOrNull()?.let { s = s.copy(nightMode = Timed(it.nightMode, now)); changed += Kind.NIGHT_MODE }
             batch.environmentDataList.lastOrNull()?.let { e ->
@@ -197,7 +216,7 @@ object CarData {
                 s = s.copy(hvac = Timed(Hvac(if (h.hasTargetTemperatureE3()) h.targetTemperatureE3 / 1e3f else null,
                     if (h.hasCurrentTemperatureE3()) h.currentTemperatureE3 / 1e3f else null), now)); changed += Kind.HVAC
             }
-            batch.drivingStatusDataList.lastOrNull()?.let { s = s.copy(drivingStatus = Timed(it.status, now)); changed += Kind.DRIVING_STATUS }
+            batch.drivingStatusDataList.lastOrNull()?.let { s = s.copy(drivingStatus = it.takeIf { it.hasStatus() }?.let { Timed(it.status, now) }); changed += Kind.DRIVING_STATUS }
             batch.deadReckoningDataList.lastOrNull()?.let { d ->
                 s = s.copy(deadReckoning = Timed(DeadReckoning(if (d.hasSteeringAngleE1()) d.steeringAngleE1 / 10f else null,
                     d.wheelSpeedE3List.map { it / 1e3f }), now)); changed += Kind.DEAD_RECKONING
