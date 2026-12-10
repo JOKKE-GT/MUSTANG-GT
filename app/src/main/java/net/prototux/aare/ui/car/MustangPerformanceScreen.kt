@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
@@ -45,9 +46,9 @@ import net.prototux.aare.car.PerformanceTelemetry
 import net.prototux.aare.ui.theme.LocalCarDimens
 import kotlin.math.roundToInt
 
-private val background = Color(0xFF101214)
-private val panel = Color(0xFF1E2226)
-private val orange = Color(0xFFFFA457)
+private val background = Color(0xFF090B0D)
+private val panel = Color(0xFF171B20)
+private val orange = Color(0xFFFF842C)
 private val muted = Color(0xFFBFC5CD)
 
 @Composable
@@ -189,11 +190,13 @@ private fun formatMeasurement(value: Float, decimals: Int) =
 private fun GPlot(longitudinal: Float?, lateral: Float?) {
     val x by animateFloatAsState(lateral?.coerceIn(-1f, 1f) ?: 0f, tween(240), label = "lateral g")
     val y by animateFloatAsState(longitudinal?.coerceIn(-1f, 1f) ?: 0f, tween(240), label = "longitudinal g")
-    Canvas(Modifier.fillMaxWidth().height(126.dp)) {
+    Canvas(Modifier.fillMaxWidth().height(184.dp)) {
         val radius = size.minDimension * 0.44f
         val line = muted.copy(alpha = 0.35f)
-        for (fraction in listOf(0.5f, 1f)) {
-            drawCircle(line, radius * fraction, center, style = Stroke(1.dp.toPx()))
+        drawCircle(orange.copy(alpha = 0.08f), radius, center)
+        for (fraction in listOf(0.25f, 0.5f, 0.75f, 1f)) {
+            val ringColor = if (fraction == 1f) orange.copy(alpha = 0.85f) else line
+            drawCircle(ringColor, radius * fraction, center, style = Stroke(if (fraction == 1f) 2.dp.toPx() else 1.dp.toPx()))
         }
         drawLine(line, center - Offset(radius, 0f), center + Offset(radius, 0f))
         drawLine(line, center - Offset(0f, radius), center + Offset(0f, radius))
@@ -201,7 +204,10 @@ private fun GPlot(longitudinal: Float?, lateral: Float?) {
             longitudinal != null && lateral != null -> {
                 val point = Offset(x, -y)
                 val limited = point / maxOf(1f, point.getDistance())
-                drawCircle(orange, 6.dp.toPx(), center + limited * radius)
+                val marker = center + limited * radius
+                drawCircle(orange.copy(alpha = 0.16f), 14.dp.toPx(), marker)
+                drawCircle(orange.copy(alpha = 0.38f), 9.dp.toPx(), marker)
+                drawCircle(orange, 5.dp.toPx(), marker)
             }
             longitudinal != null -> {
                 val p = center - Offset(0f, y * radius)
@@ -239,9 +245,9 @@ private fun PowerPanel(sample: PerformanceTelemetry, peaks: PerformancePeaks, so
         Readout(R.string.mustang_drive_power, sample.powerKw, "kW", source, peak = peaks.powerKw)
         Readout(R.string.mustang_metric_hp, sample.powerKw?.times(METRIC_HP_PER_KW),
             stringResource(R.string.mustang_hp_unit), source, peak = peaks.powerKw?.times(METRIC_HP_PER_KW))
-        PowerBar(sample.powerKw, 350f)
+        PowerDial(sample.powerKw, 350f, orange)
         Readout(R.string.mustang_regeneration, sample.regenerationKw, "kW", source, peak = peaks.regenerationKw)
-        PowerBar(sample.regenerationKw, 120f)
+        PowerDial(sample.regenerationKw, 120f, Color(0xFF4DD9A0))
         if (sample.powerKw == null && sample.regenerationKw == null) {
             Text(stringResource(R.string.mustang_power_unavailable), color = muted, style = MaterialTheme.typography.bodySmall)
         }
@@ -249,11 +255,31 @@ private fun PowerPanel(sample: PerformanceTelemetry, peaks: PerformancePeaks, so
 }
 
 @Composable
-private fun PowerBar(value: Float?, fullScale: Float) {
+private fun PowerDial(value: Float?, fullScale: Float, accent: Color) {
     val fraction by animateFloatAsState(value?.div(fullScale)?.coerceIn(0f, 1f) ?: 0f, tween(240), label = "power")
-    Canvas(Modifier.fillMaxWidth().height(7.dp)) {
-        drawRect(muted.copy(alpha = 0.25f))
-        if (value != null) drawRect(orange, size = size.copy(width = size.width * fraction))
+    Canvas(Modifier.fillMaxWidth().height(100.dp)) {
+        // Semicircle fits both a narrow phone and a wide tablet column.
+        val stroke = 8.dp.toPx()
+        val radius = minOf((size.width - stroke) / 2f, size.height - stroke * 2f).coerceAtLeast(0f)
+        if (radius <= 0f) return@Canvas
+        val pivot = Offset(center.x, size.height - stroke)
+        val topLeft = pivot - Offset(radius, radius)
+        val bounds = Size(radius * 2f, radius * 2f)
+        drawArc(muted.copy(alpha = 0.24f), 180f, 180f, false, topLeft, bounds, style = Stroke(stroke))
+        for (i in 0..10) {
+            val angle = Math.toRadians(180.0 + 18.0 * i)
+            val direction = Offset(kotlin.math.cos(angle).toFloat(), kotlin.math.sin(angle).toFloat())
+            drawLine(muted.copy(alpha = 0.55f), pivot + direction * (radius * 0.76f),
+                pivot + direction * (radius * 0.88f), 1.dp.toPx())
+        }
+        // Never render a needle or active arc for missing telemetry.
+        if (value != null) {
+            drawArc(accent, 180f, 180f * fraction, false, topLeft, bounds, style = Stroke(stroke))
+            val angle = Math.toRadians(180.0 + 180.0 * fraction)
+            val direction = Offset(kotlin.math.cos(angle).toFloat(), kotlin.math.sin(angle).toFloat())
+            drawLine(accent, pivot, pivot + direction * (radius * 0.67f), 3.dp.toPx())
+            drawCircle(accent, 4.dp.toPx(), pivot)
+        }
     }
 }
 
@@ -262,7 +288,8 @@ private fun Timing(label: Int, timing: DemoTiming) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(stringResource(label), color = Color.White)
         Column(horizontalAlignment = Alignment.End) {
-            Text(timing.bestSeconds?.let { stringResource(R.string.mustang_best_time, it) } ?: "—", color = Color.White)
+            Text(timing.bestSeconds?.let { stringResource(R.string.mustang_best_time, it) } ?: "—", color = Color.White,
+                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             if (timing.running) Text(stringResource(R.string.mustang_timing), color = orange, style = MaterialTheme.typography.labelSmall)
         }
     }
