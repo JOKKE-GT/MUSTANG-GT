@@ -222,21 +222,41 @@ private fun GPlot(longitudinal: Float?, lateral: Float?) {
 }
 
 @Composable
-private fun CompassPlot(heading: Float?) {
-    Box(Modifier.size(62.dp), contentAlignment = Alignment.Center) {
+internal fun CompassPlot(heading: Float?, diameter: androidx.compose.ui.unit.Dp = 100.dp) {
+    val valid = heading?.takeIf { it.isFinite() && it >= 0f && it <= 360f }
+    Box(Modifier.size(diameter), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
-            val radius = size.minDimension * 0.44f
-            drawCircle(muted.copy(alpha = 0.45f), radius, style = Stroke(1.dp.toPx()))
-            if (heading != null) rotateHeading(heading, radius)
+            val radius = size.minDimension * 0.46f
+            drawCircle(panel, radius)
+            drawCircle(orange.copy(alpha = 0.75f), radius, style = Stroke(1.dp.toPx()))
+            repeat(24) { i ->
+                val angle = Math.toRadians(i * 15.0)
+                val d = Offset(kotlin.math.sin(angle).toFloat(), -kotlin.math.cos(angle).toFloat())
+                drawLine(muted.copy(alpha = 0.55f), center + d * radius * 0.84f,
+                    center + d * radius * 0.93f, 1.dp.toPx())
+            }
+            if (valid != null) {
+                val r = Math.toRadians(valid.toDouble())
+                val d = Offset(kotlin.math.sin(r).toFloat(), -kotlin.math.cos(r).toFloat())
+                val side = Offset(-d.y, d.x)
+                val needle = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(center.x + d.x * radius * 0.55f, center.y + d.y * radius * 0.55f)
+                    lineTo(center.x + side.x * radius * 0.13f, center.y + side.y * radius * 0.13f)
+                    lineTo(center.x - side.x * radius * 0.13f, center.y - side.y * radius * 0.13f)
+                    close()
+                }
+                drawLine(muted, center, center - d * radius * 0.48f, 2.dp.toPx())
+                drawPath(needle, orange)
+                drawCircle(Color.White, 2.dp.toPx(), center)
+            }
         }
+        val labelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+        Text("N", Modifier.align(Alignment.TopCenter).padding(top = diameter * 0.11f), color = orange, style = labelStyle)
+        Text("O", Modifier.align(Alignment.CenterEnd).padding(end = diameter * 0.12f), color = Color.White, style = labelStyle)
+        Text("Z", Modifier.align(Alignment.BottomCenter).padding(bottom = diameter * 0.11f), color = Color.White, style = labelStyle)
+        Text("W", Modifier.align(Alignment.CenterStart).padding(start = diameter * 0.12f), color = Color.White, style = labelStyle)
+        if (valid == null) Text("—", color = muted, style = labelStyle)
     }
-}
-
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.rotateHeading(heading: Float, radius: Float) {
-    val r = Math.toRadians(heading.toDouble())
-    val tip = center + Offset(kotlin.math.sin(r).toFloat(), -kotlin.math.cos(r).toFloat()) * radius
-    drawLine(orange, center, tip, 3.dp.toPx())
-    drawCircle(orange, 3.dp.toPx(), tip)
 }
 
 @Composable
