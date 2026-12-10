@@ -209,8 +209,26 @@ internal fun MustangWidget(modifier: Modifier = Modifier) {
                     .background(Color(0xFF53C7AC)))
             }
         }
-        Text(range?.let { "$it km" } ?: "— km", color = Color.White,
-            style = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp))
+        // Keep the compass inside the existing widget footprint, never over the map.
+        val compass = car.compass.takeIf { car.connected }
+        var freshHeading by remember(car.connectionId, compass) { mutableStateOf<Float?>(null) }
+        LaunchedEffect(car.connectionId, car.connected, compass) {
+            val age = compass?.let { System.currentTimeMillis() - it.atMillis }
+            freshHeading = compass?.value?.bearingDeg?.takeIf {
+                age != null && age in 0L..2500L && it.isFinite() && it in 0f..360f
+            }
+            if (freshHeading != null && age != null) {
+                delay((2501L - age).coerceAtLeast(1L))
+                freshHeading = null
+            }
+        }
+        val heading = demo?.sample?.telemetry?.headingDeg ?: freshHeading.takeIf { car.connected }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(range?.let { "$it km" } ?: "— km", color = Color.White,
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp))
+            CompassPlot(heading, 54.dp)
+        }
     }
 }
 
