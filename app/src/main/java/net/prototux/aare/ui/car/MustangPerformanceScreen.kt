@@ -34,6 +34,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -122,6 +123,16 @@ internal fun MustangPerformanceScreen(
                         Column {
                             Readout(R.string.mustang_heading, sample.headingDeg, "°", measured)
                             Readout(R.string.mustang_altitude, sample.altitudeMeters, "m", measured)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            AttitudePlot(sample.pitchDeg, front = false)
+                            Text("Pitch", color = muted, style = MaterialTheme.typography.labelSmall)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            AttitudePlot(sample.rollDeg, front = true)
+                            Text("Roll", color = muted, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                     Readout(R.string.mustang_grade, sample.gradePercent, "%", calculated, 1)
@@ -256,6 +267,57 @@ internal fun CompassPlot(heading: Float?, diameter: androidx.compose.ui.unit.Dp 
         Text("Z", Modifier.align(Alignment.BottomCenter).padding(bottom = diameter * 0.11f), color = Color.White, style = labelStyle)
         Text("W", Modifier.align(Alignment.CenterStart).padding(start = diameter * 0.12f), color = Color.White, style = labelStyle)
         if (valid == null) Text("—", color = muted, style = labelStyle)
+    }
+}
+
+/** Schematic vehicle attitude, not a road-grade measurement. Missing input draws no car. */
+@Composable
+private fun AttitudePlot(degrees: Float?, front: Boolean) {
+    val valid = degrees?.takeIf { it.isFinite() && it in -180f..180f }
+    val angle by animateFloatAsState(valid?.coerceIn(-30f, 30f) ?: 0f, tween(240), label = "attitude")
+    Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val scale = minOf(size.width / 2.4f, size.height / 1.65f)
+            if (scale <= 0f) return@Canvas
+            fun p(x: Float, y: Float) = center + Offset(x * scale, y * scale)
+            drawLine(muted.copy(alpha = 0.35f), p(-1.1f, 0.38f), p(1.1f, 0.38f), 1.dp.toPx())
+            if (valid != null) {
+                rotate(if (front) angle else -angle, center) {
+                    drawLine(orange, p(-1.06f, 0.34f), p(1.06f, 0.34f), 2.dp.toPx())
+                    val body = androidx.compose.ui.graphics.Path().apply {
+                        val points = if (front) listOf(
+                            -0.86f to 0.18f, -0.84f to -0.12f, -0.57f to -0.25f,
+                            -0.4f to -0.51f, 0.4f to -0.51f, 0.57f to -0.25f,
+                            0.84f to -0.12f, 0.86f to 0.18f
+                        ) else listOf(
+                            -0.99f to 0.15f, -0.96f to -0.12f, -0.65f to -0.2f,
+                            -0.34f to -0.51f, 0.18f to -0.54f, 0.56f to -0.26f,
+                            0.91f to -0.14f, 1.0f to 0.02f, 0.94f to 0.15f
+                        )
+                        points.forEachIndexed { i, (x, y) ->
+                            val q = p(x, y)
+                            if (i == 0) moveTo(q.x, q.y) else lineTo(q.x, q.y)
+                        }
+                        close()
+                    }
+                    drawPath(body, Color(0xFF424B54))
+                    drawPath(body, muted, style = Stroke(1.4.dp.toPx()))
+                    val wheels = if (front) listOf(-0.65f, 0.65f) else listOf(-0.63f, 0.66f)
+                    for (x in wheels) {
+                        drawCircle(background, scale * 0.19f, p(x, 0.15f))
+                        drawCircle(muted, scale * 0.11f, p(x, 0.15f), style = Stroke(1.5.dp.toPx()))
+                    }
+                    if (front) {
+                        drawLine(Color.White, p(-0.75f, -0.08f), p(-0.43f, -0.08f), 2.dp.toPx())
+                        drawLine(Color.White, p(0.43f, -0.08f), p(0.75f, -0.08f), 2.dp.toPx())
+                    } else {
+                        drawLine(Color.White, p(0.72f, -0.12f), p(0.94f, -0.06f), 2.dp.toPx())
+                        drawLine(Color(0xFFFF5353), p(-0.95f, -0.1f), p(-0.76f, -0.1f), 2.dp.toPx())
+                    }
+                }
+            }
+        }
+        if (valid == null) Text("—", color = muted)
     }
 }
 
