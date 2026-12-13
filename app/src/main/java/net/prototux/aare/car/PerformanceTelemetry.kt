@@ -48,9 +48,48 @@ internal data class PerformancePeaks(
     }
 }
 
+internal data class TripPoint(val atMillis: Long, val speed: Float?, val power: Float?, val regen: Float?)
+internal data class TripSummary(
+    val points: List<TripPoint> = emptyList(),
+    val observedMillis: Long = 0,
+    val distanceKm: Double = 0.0,
+    val topSpeed: Float? = null,
+) {
+    val averageSpeed: Double? get() = if (observedMillis > 0) distanceKm * 3600000.0 / observedMillis else null
+}
+
+/** Bounded time history; integrate only adjacent valid speed observations. */
+internal class TripRecorder {
+    private val points = ArrayDeque<TripPoint>()
+    private var previous: TripPoint? = null
+    private var observed = 0L
+    private var distance = 0.0
+    private var top: Float? = null
+    fun record(at: Long, sample: PerformanceTelemetry) {
+        if (previous?.atMillis?.let { at <= it } == true) return
+        val point = TripPoint(at, sample.speedKmh?.takeIf { it.isFinite() && it >= 0f },
+            sample.powerKw?.takeIf { it.isFinite() && it >= 0f },
+            sample.regenerationKw?.takeIf { it.isFinite() && it >= 0f })
+        val old = previous
+        if (old != null) {
+            val dt = at - old.atMillis
+            if (dt in 1..2500 && old.speed != null && point.speed != null) {
+                observed += dt
+                distance += (old.speed.toDouble() + point.speed.toDouble()) / 2.0 * dt / 3600000.0
+            }
+        }
+        point.speed?.let { top = maxOf(top ?: it, it) }
+        previous = point
+        points.addLast(point)
+        while (points.size > 600 || (points.firstOrNull()?.let { at - it.atMillis > 60000 } == true)) points.removeFirst()
+    }
+    fun snapshot(now: Long): TripSummary = TripSummary(points.filter { now - it.atMillis in 0..60000 }, observed, distance, top)
+}
+
 internal data class LivePerformance(
     val sample: PerformanceTelemetry = PerformanceTelemetry(),
     val peaks: PerformancePeaks = PerformancePeaks(),
+    val trip: TripSummary = TripSummary(),
 )
 
 private fun <T> CarData.Timed<T>?.fresh(now: Long): T? =
@@ -79,9 +118,11 @@ internal class PerformanceMonitor {
     private var compass: CarData.Timed<CarData.Compass>? = null
     private var oldCompass: CarData.Timed<CarData.Compass>? = null
     private var peaks = PerformancePeaks()
+    private var trip = TripRecorder()
 
     fun resetPeaks() {
         peaks = PerformancePeaks()
+        trip = TripRecorder()
     }
 
     fun update(car: CarData.State, now: Long): LivePerformance {
@@ -145,7 +186,9 @@ internal class PerformanceMonitor {
             longitudinalG = sample.longitudinalG.takeIf { speedChanged },
             lateralG = sample.lateralG.takeIf { speedChanged || compassChanged },
         ))
-        return LivePerformance(sample, peaks)
+        if (speedChanged && speedMps != null) speed?.let { trip.record(it.atMillis, sample) }
+        else if (speedChanged) trip.record(now, PerformanceTelemetry())
+        return LivePerformance(sample, peaks, trip.snapshot(now))
     }
 
     private fun sampleInterval(new: CarData.Timed<*>?, old: CarData.Timed<*>?): Float? {
