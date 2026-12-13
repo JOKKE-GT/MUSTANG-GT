@@ -44,6 +44,8 @@ import net.prototux.aare.car.LivePerformance
 import net.prototux.aare.car.METRIC_HP_PER_KW
 import net.prototux.aare.car.PerformancePeaks
 import net.prototux.aare.car.PerformanceTelemetry
+import net.prototux.aare.car.TripSummary
+import net.prototux.aare.car.TripPoint
 import net.prototux.aare.ui.theme.LocalCarDimens
 import kotlin.math.roundToInt
 
@@ -114,6 +116,7 @@ internal fun MustangPerformanceScreen(
                         Timing(R.string.mustang_80_120, DemoTiming())
                     }
                 }
+                TripPanel(if (sim) demo.records.trip else live.trip, measured, calculated)
             }
             val instruments: @Composable ColumnScope.() -> Unit = {
                 PowerPanel(sample, peaks, measured)
@@ -374,5 +377,91 @@ private fun Timing(label: Int, timing: DemoTiming) {
                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             if (timing.running) Text(stringResource(R.string.mustang_timing), color = orange, style = MaterialTheme.typography.labelSmall)
         }
+    }
+}
+
+@Composable
+private fun TripPanel(trip: TripSummary, source: String, calculated: String) {
+    val latest = trip.points.lastOrNull()
+    val duration = trip.observedMillis / 1000
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(panel).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("Trip & Energy", color = orange, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("Snelheid · 60 s", color = Color.White, style = MaterialTheme.typography.labelLarge)
+        TripGraph(trip.points, false)
+        val peak = trip.points.mapNotNull { it.speed }.maxOrNull()
+        Text(peak?.let { "Piek 60 s: ${it.roundToInt()} km/h" } ?: "Piek 60 s: —",
+            color = Color(0xFFFF5353), style = MaterialTheme.typography.labelSmall)
+        Text("Gem. ${trip.averageSpeed?.let { "%.1f".format(it) } ?: "—"} km/h",
+            color = Color.White, style = MaterialTheme.typography.titleMedium)
+        Text("Top ${trip.topSpeed?.roundToInt()?.toString() ?: "—"} km/h",
+            color = Color(0xFFFF5353), style = MaterialTheme.typography.titleMedium)
+        Text("Afstand: ${if (trip.observedMillis > 0) "%.2f".format(trip.distanceKm) else "—"} km",
+            color = Color.White)
+        Text("Gemeten tijd: ${if (trip.observedMillis > 0) "%d:%02d".format(duration / 60, duration % 60) else "—"}",
+            color = Color.White)
+        Text(calculated, color = muted, style = MaterialTheme.typography.labelSmall)
+        Text("Vermogen / recuperatie · 60 s · kW", color = Color.White, style = MaterialTheme.typography.labelLarge)
+        TripGraph(trip.points, true)
+        Text("Oranje: aandrijving · groen: recuperatie", color = muted, style = MaterialTheme.typography.labelSmall)
+        Text("Aandrijving ${latest?.power?.roundToInt()?.toString() ?: "—"} kW · Recuperatie ${latest?.regen?.roundToInt()?.toString() ?: "—"} kW",
+            color = Color.White, style = MaterialTheme.typography.bodySmall)
+        Text(source, color = muted, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+private fun TripGraph(points: List<TripPoint>, energy: Boolean) {
+    val green = Color(0xFF4DD9A0)
+    val red = Color(0xFFFF5353)
+    val hasData = points.any { if (energy) it.power != null || it.regen != null else it.speed != null }
+    Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val left = 5.dp.toPx()
+            val right = size.width - left
+            val top = left
+            val bottom = size.height - left
+            if (right <= left || bottom <= top) return@Canvas
+            val end = points.lastOrNull()?.atMillis ?: 0L
+            val start = end - 60000L
+            val baseline = if (energy) (top + bottom) / 2f else bottom
+            val maxSpeed = maxOf(1f, points.mapNotNull { it.speed }.maxOrNull() ?: 1f)
+            val maxPower = maxOf(1f, points.mapNotNull { it.power }.maxOrNull() ?: 1f,
+                points.mapNotNull { it.regen }.maxOrNull() ?: 1f)
+            fun x(p: TripPoint) = left + (right-left) * ((p.atMillis-start)/60000f).coerceIn(0f,1f)
+            for (i in 0..4) {
+                val y = top + (bottom-top)*i/4f
+                drawLine(muted.copy(alpha=0.15f), Offset(left,y), Offset(right,y))
+            }
+            drawLine(muted.copy(alpha=0.55f), Offset(left,baseline), Offset(right,baseline))
+            fun y(v: Float, negative: Boolean): Float =
+                if (energy) baseline + (if (negative) 1f else -1f) * v/maxPower*(bottom-top)/2f
+                else bottom - v/maxSpeed*(bottom-top)
+            fun series(color: Color, negative: Boolean, get: (TripPoint)->Float?) {
+                points.zipWithNext().forEach { (a,b) ->
+                    val av = get(a)
+                    val bv = get(b)
+                    if (av != null && bv != null && b.atMillis-a.atMillis in 1..2500) {
+                        val ax=x(a); val bx=x(b); val ay=y(av,negative); val by=y(bv,negative)
+                        val area=androidx.compose.ui.graphics.Path().apply {
+                            moveTo(ax,baseline); lineTo(ax,ay); lineTo(bx,by); lineTo(bx,baseline); close()
+                        }
+                        drawPath(area,color.copy(alpha=0.20f))
+                        drawLine(color,Offset(ax,ay),Offset(bx,by),2.dp.toPx())
+                    }
+                }
+            }
+            if (energy) {
+                series(orange,false) { it.power }
+                series(green,true) { it.regen }
+            } else {
+                series(orange,false) { it.speed }
+                val peak = points.filter { it.speed != null }.maxByOrNull { it.speed ?: 0f }
+                if (peak != null) peak.speed?.let { drawCircle(red,4.dp.toPx(),Offset(x(peak),y(it,false))) }
+            }
+        }
+        if (!hasData) Text("—", color = muted)
     }
 }
