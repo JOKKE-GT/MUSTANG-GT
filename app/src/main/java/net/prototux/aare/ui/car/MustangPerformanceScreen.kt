@@ -273,54 +273,79 @@ internal fun CompassPlot(heading: Float?, diameter: androidx.compose.ui.unit.Dp 
     }
 }
 
-/** Schematic vehicle attitude, not a road-grade measurement. Missing input draws no car. */
+/** Stylised Mach-E GT attitude, not a road-grade measurement. */
 @Composable
 private fun AttitudePlot(degrees: Float?, front: Boolean) {
     val valid = degrees?.takeIf { it.isFinite() && it in -180f..180f }
     val angle by animateFloatAsState(valid?.coerceIn(-30f, 30f) ?: 0f, tween(240), label = "attitude")
-    Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth().height(132.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
-            val scale = minOf(size.width / 2.4f, size.height / 1.65f)
+            val scale = minOf(size.width / 2.6f, size.height / 2.1f)
             if (scale <= 0f) return@Canvas
             fun p(x: Float, y: Float) = center + Offset(x * scale, y * scale)
-            drawLine(muted.copy(alpha = 0.35f), p(-1.1f, 0.38f), p(1.1f, 0.38f), 1.dp.toPx())
+            fun shape(color: Color, vararg points: Pair<Float, Float>) {
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    points.forEachIndexed { i, (x,y) ->
+                        val q = p(x,y)
+                        if (i == 0) moveTo(q.x,q.y) else lineTo(q.x,q.y)
+                    }
+                    close()
+                }
+                drawPath(path,color)
+            }
+            drawLine(muted.copy(alpha = 0.55f), p(-1.22f,0f), p(1.22f,0f), 1.dp.toPx())
+            for (tick in -30..30 step 10) {
+                val rad = Math.toRadians(tick.toDouble())
+                val d = Offset(kotlin.math.sin(rad).toFloat(), -kotlin.math.cos(rad).toFloat())
+                drawLine(if (tick == 0) orange else muted, center + d * scale * 0.82f,
+                    center + d * scale * 0.98f, 1.dp.toPx())
+            }
             if (valid != null) {
                 rotate(if (front) angle else -angle, center) {
-                    drawLine(orange, p(-1.06f, 0.34f), p(1.06f, 0.34f), 2.dp.toPx())
-                    val body = androidx.compose.ui.graphics.Path().apply {
-                        val points = if (front) listOf(
-                            -0.86f to 0.18f, -0.84f to -0.12f, -0.57f to -0.25f,
-                            -0.4f to -0.51f, 0.4f to -0.51f, 0.57f to -0.25f,
-                            0.84f to -0.12f, 0.86f to 0.18f
-                        ) else listOf(
-                            -0.99f to 0.15f, -0.96f to -0.12f, -0.65f to -0.2f,
-                            -0.34f to -0.51f, 0.18f to -0.54f, 0.56f to -0.26f,
-                            0.91f to -0.14f, 1.0f to 0.02f, 0.94f to 0.15f
-                        )
-                        points.forEachIndexed { i, (x, y) ->
-                            val q = p(x, y)
-                            if (i == 0) moveTo(q.x, q.y) else lineTo(q.x, q.y)
-                        }
-                        close()
-                    }
-                    drawPath(body, Color(0xFF424B54))
-                    drawPath(body, muted, style = Stroke(1.4.dp.toPx()))
-                    val wheels = if (front) listOf(-0.65f, 0.65f) else listOf(-0.63f, 0.66f)
-                    for (x in wheels) {
-                        drawCircle(background, scale * 0.19f, p(x, 0.15f))
-                        drawCircle(muted, scale * 0.11f, p(x, 0.15f), style = Stroke(1.5.dp.toPx()))
-                    }
+                    val paint = Color(0xFF687B89)
+                    val glass = Color(0xFF182A36)
                     if (front) {
-                        drawLine(Color.White, p(-0.75f, -0.08f), p(-0.43f, -0.08f), 2.dp.toPx())
-                        drawLine(Color.White, p(0.43f, -0.08f), p(0.75f, -0.08f), 2.dp.toPx())
+                        for (x in listOf(-0.77f,0.77f)) {
+                            drawRoundRect(background, p(x-0.13f,0.04f), Size(scale*0.26f,scale*0.36f),
+                                androidx.compose.ui.geometry.CornerRadius(scale*0.05f))
+                        }
+                        shape(paint,-0.98f to 0.24f,-0.99f to -0.07f,-0.85f to -0.23f,-0.58f to -0.30f,
+                            -0.39f to -0.57f,0.39f to -0.57f,0.58f to -0.30f,0.85f to -0.23f,0.99f to -0.07f,0.98f to 0.24f)
+                        shape(glass,-0.49f to -0.30f,-0.34f to -0.51f,0.34f to -0.51f,0.49f to -0.30f)
+                        shape(background,-0.52f to -0.12f,0.52f to -0.12f,0.43f to 0.12f,-0.43f to 0.12f)
+                        shape(background,-0.75f to 0.16f,0.75f to 0.16f,0.63f to 0.25f,-0.63f to 0.25f)
+                        for (sign in listOf(-1f,1f)) {
+                            drawLine(Color.White,p(sign*0.87f,-0.16f),p(sign*0.56f,-0.10f),3.dp.toPx())
+                            for (i in 0..2) drawLine(Color.White,p(sign*(0.62f+i*0.07f),-0.10f),
+                                p(sign*(0.62f+i*0.07f),-0.04f),1.dp.toPx())
+                        }
                     } else {
-                        drawLine(Color.White, p(0.72f, -0.12f), p(0.94f, -0.06f), 2.dp.toPx())
-                        drawLine(Color(0xFFFF5353), p(-0.95f, -0.1f), p(-0.76f, -0.1f), 2.dp.toPx())
+                        shape(paint,-1.12f to 0.19f,-1.12f to -0.04f,-0.98f to -0.23f,-0.67f to -0.34f,
+                            -0.38f to -0.56f,0.13f to -0.57f,0.49f to -0.33f,0.92f to -0.22f,
+                            1.12f to -0.08f,1.10f to 0.19f)
+                        shape(glass,-0.75f to -0.32f,-0.36f to -0.51f,0.10f to -0.51f,0.39f to -0.32f)
+                        drawLine(background,p(-0.05f,-0.51f),p(-0.05f,-0.31f),3.dp.toPx())
+                        drawLine(background,p(-0.92f,0.15f),p(0.94f,0.15f),3.dp.toPx())
+                        drawLine(Color.White,p(0.83f,-0.19f),p(1.07f,-0.10f),3.dp.toPx())
+                        drawLine(Color(0xFFFF5353),p(-1.06f,-0.17f),p(-0.91f,-0.17f),3.dp.toPx())
+                        for (x in listOf(-0.72f,0.72f)) {
+                            drawCircle(background,scale*0.25f,p(x,0.18f))
+                            drawCircle(muted,scale*0.16f,p(x,0.18f),style=Stroke(2.dp.toPx()))
+                            for (i in 0..4) {
+                                val rad = Math.toRadians(i*72.0)
+                                val d = Offset(kotlin.math.cos(rad).toFloat(),kotlin.math.sin(rad).toFloat())
+                                drawLine(muted,p(x,0.18f),p(x,0.18f)+d*scale*0.14f,1.5.dp.toPx())
+                            }
+                        }
                     }
                 }
             }
         }
-        if (valid == null) Text("—", color = muted)
+        Text(valid?.let { "${formatMeasurement(it, 1)}°" } ?: "—",
+            Modifier.align(Alignment.BottomCenter), color = if (valid == null) muted else orange,
+            style = MaterialTheme.typography.labelLarge)
+        Text("−30°   0°   +30°", Modifier.align(Alignment.TopCenter), color = muted,
+            style = MaterialTheme.typography.labelSmall)
     }
 }
 
