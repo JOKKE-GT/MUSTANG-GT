@@ -199,8 +199,7 @@ internal fun ContentArea(
                     app != null && app.isNavigation -> Box(Modifier.fillMaxSize()) {
                         appContent(app, Modifier.fillMaxSize())
                         if (!state.drivingRestricted) {
-                            MustangWidget(Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 184.dp))
-                            MustangSpeedWidget(Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = 184.dp))
+                            MustangNavigationOverlay()
                         }
                     }
                     app != null -> appContent(app, Modifier.fillMaxSize())
@@ -690,8 +689,7 @@ private fun NavCard(state: CarUiState, actions: CarActions, navMap: @Composable 
                 navMap(nav, Modifier.fillMaxSize())
                 // Keep native navigation controls and route instructions unobstructed while driving.
                 if (!state.drivingRestricted) {
-                    MustangWidget(Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 184.dp))
-                    MustangSpeedWidget(Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = 184.dp))
+                    MustangNavigationOverlay()
                 }
             }
         } else {
@@ -983,4 +981,24 @@ internal fun NoticeOverlay(state: CarUiState, actions: CarActions, modifier: Mod
         }
         RoundIcon(Icons.Rounded.Close, stringResource(R.string.common_dismiss), filled = false) { actions.dismissNotice(notice) }
     }
+}
+
+/** Parked-only, opt-in overlays; native navigation keeps its full layout. */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.MustangNavigationOverlay() {
+    var visible by remember { mutableStateOf(false) }
+    if (visible) {
+        MustangWidget(Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 184.dp))
+        MustangSpeedWidget(Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = 184.dp))
+    }
+    Text(
+        if (visible) "GT −" else "GT +",
+        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .carClickable(RoundedCornerShape(8.dp), onClick = { visible = !visible })
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        color = MaterialTheme.colorScheme.onSurface,
+        style = MaterialTheme.typography.labelLarge,
+    )
 }
