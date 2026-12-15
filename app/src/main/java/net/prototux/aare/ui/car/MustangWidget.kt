@@ -229,6 +229,26 @@ internal fun MustangWidget(modifier: Modifier = Modifier) {
                 style = MaterialTheme.typography.titleMedium.copy(fontSize = 20.sp))
             CompassPlot(heading, 54.dp)
         }
+        // Grade is an estimate from fresh chassis pitch, not a road survey.
+        var freshPitch by remember(car.connectionId, compass) { mutableStateOf<Float?>(null) }
+        LaunchedEffect(car.connectionId, car.connected, compass) {
+            val age = compass?.let { System.currentTimeMillis() - it.atMillis }
+            freshPitch = compass?.value?.pitchDeg?.takeIf {
+                age != null && age in 0L..2500L && it.isFinite() && it in -45f..45f
+            }
+            if (freshPitch != null && age != null) {
+                delay((2501L - age).coerceAtLeast(1L))
+                freshPitch = null
+            }
+        }
+        val grade = net.prototux.aare.car.PerformanceTelemetry(
+            pitchDeg = demo?.sample?.telemetry?.pitchDeg ?: freshPitch.takeIf { car.connected }
+        ).gradePercent
+        Text(
+            "Grade est. " + (grade?.let { String.format(java.util.Locale.getDefault(), "%+.1f%%", it) } ?: "— %"),
+            color = Color.White, style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+        )
     }
 }
 
