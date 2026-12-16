@@ -35,6 +35,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -273,28 +275,18 @@ internal fun CompassPlot(heading: Float?, diameter: androidx.compose.ui.unit.Dp 
     }
 }
 
-/** Stylised Mach-E GT attitude, not a road-grade measurement. */
+/** Mach-E GT vector attitude illustration, not a road-grade measurement. */
 @Composable
 private fun AttitudePlot(degrees: Float?, front: Boolean) {
     val valid = degrees?.takeIf { it.isFinite() && it in -180f..180f }
     val angle by animateFloatAsState(valid?.coerceIn(-30f, 30f) ?: 0f, tween(240), label = "attitude")
+    val car = painterResource(if (front) R.drawable.mustang_gt_front else R.drawable.mustang_gt_side)
     Box(Modifier.fillMaxWidth().height(132.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val scale = minOf(size.width / 2.8f, size.height / 2.6f)
             if (scale <= 0f) return@Canvas
-            // Front view: approximate 1.25:1 width-to-height, rather than a flattened silhouette.
             fun p(x: Float, y: Float) = center + Offset(x * scale, y * scale)
-            fun shape(color: Color, vararg points: Pair<Float, Float>) {
-                val path = androidx.compose.ui.graphics.Path().apply {
-                    points.forEachIndexed { i, (x,y) ->
-                        val q = p(x,y)
-                        if (i == 0) moveTo(q.x,q.y) else lineTo(q.x,q.y)
-                    }
-                    close()
-                }
-                drawPath(path,color)
-            }
-            drawLine(muted.copy(alpha = 0.55f), p(-1.22f,0f), p(1.22f,0f), 1.dp.toPx())
+            drawLine(muted.copy(alpha = 0.55f), p(-1.22f, 0f), p(1.22f, 0f), 1.dp.toPx())
             for (tick in -30..30 step 10) {
                 val rad = Math.toRadians(tick.toDouble())
                 val d = Offset(kotlin.math.sin(rad).toFloat(), -kotlin.math.cos(rad).toFloat())
@@ -302,66 +294,13 @@ private fun AttitudePlot(degrees: Float?, front: Boolean) {
                     center + d * scale * 0.98f, 1.dp.toPx())
             }
             if (valid != null) {
+                // Both transparent assets have their pivot at the viewport centre.
+                // Keep the approved front-view ratio and avoid stretching either illustration.
+                val width = scale * if (front) 1.90f else 2.24f
+                val height = width * if (front) 0.80f else (98f / 248f)
                 rotate(if (front) angle else -angle, center) {
-                    // Preserve a taller front profile while keeping the rotation pivot fixed.
-                    val frontHeight = 1.65f
-                    fun p(x: Float, y: Float) = center + Offset(x * scale, y * scale * if (front) frontHeight else 1f)
-                    fun shape(color: Color, vararg points: Pair<Float, Float>) {
-                        val path = androidx.compose.ui.graphics.Path().apply {
-                            points.forEachIndexed { i, (x, y) ->
-                                val q = p(x, y)
-                                if (i == 0) moveTo(q.x, q.y) else lineTo(q.x, q.y)
-                            }
-                            close()
-                        }
-                        drawPath(path, color)
-                    }
-                    // Layered bodywork highlights retain the approved silhouette and pivot.
-                    val paint = Color(0xFF687B89)
-                    val highlight = Color(0xFF9BAEBB)
-                    val shadow = Color(0xFF354854)
-                    val glass = Color(0xFF182A36)
-                    if (front) {
-                        for (x in listOf(-0.77f,0.77f)) {
-                            drawRoundRect(background, p(x-0.13f,0.04f), Size(scale*0.26f,scale*0.36f*frontHeight),
-                                androidx.compose.ui.geometry.CornerRadius(scale*0.05f))
-                        }
-                        shape(paint,-0.98f to 0.24f,-0.99f to -0.07f,-0.85f to -0.23f,-0.58f to -0.30f,
-                            -0.39f to -0.57f,0.39f to -0.57f,0.58f to -0.30f,0.85f to -0.23f,0.99f to -0.07f,0.98f to 0.24f)
-                        shape(shadow,-0.98f to 0.12f,0.98f to 0.12f,0.98f to 0.24f,-0.98f to 0.24f)
-                        shape(highlight,-0.85f to -0.23f,-0.58f to -0.30f,0.58f to -0.30f,0.85f to -0.23f,0.52f to -0.17f,-0.52f to -0.17f)
-                        shape(glass,-0.49f to -0.30f,-0.34f to -0.51f,0.34f to -0.51f,0.49f to -0.30f)
-                        shape(background,-0.52f to -0.12f,0.52f to -0.12f,0.43f to 0.12f,-0.43f to 0.12f)
-                        shape(background,-0.75f to 0.16f,0.75f to 0.16f,0.63f to 0.25f,-0.63f to 0.25f)
-                        for (sign in listOf(-1f,1f)) {
-                            drawLine(Color.White,p(sign*0.87f,-0.16f),p(sign*0.56f,-0.10f),3.dp.toPx())
-                            for (i in 0..2) drawLine(Color.White,p(sign*(0.62f+i*0.07f),-0.10f),
-                                p(sign*(0.62f+i*0.07f),-0.04f),1.dp.toPx())
-                        }
-                    } else {
-                        shape(paint,-1.12f to 0.19f,-1.12f to -0.04f,-0.98f to -0.23f,-0.67f to -0.34f,
-                            -0.38f to -0.56f,0.13f to -0.57f,0.49f to -0.33f,0.92f to -0.22f,
-                            1.12f to -0.08f,1.10f to 0.19f)
-                        shape(shadow,-1.10f to 0.09f,1.10f to 0.09f,1.10f to 0.19f,-1.12f to 0.19f)
-                        shape(highlight,-0.98f to -0.23f,-0.67f to -0.34f,0.49f to -0.33f,0.92f to -0.22f,0.55f to -0.17f,-0.85f to -0.17f)
-                        shape(glass,-0.75f to -0.32f,-0.36f to -0.51f,0.10f to -0.51f,0.39f to -0.32f)
-                        drawLine(background,p(-0.05f,-0.51f),p(-0.05f,-0.31f),3.dp.toPx())
-                        drawLine(shadow,p(-0.05f,-0.30f),p(-0.05f,0.09f),1.dp.toPx())
-                        drawLine(shadow,p(0.39f,-0.31f),p(0.48f,0.09f),1.dp.toPx())
-                        drawLine(highlight,p(-0.28f,-0.19f),p(-0.12f,-0.19f),1.dp.toPx())
-                        drawLine(highlight,p(0.13f,-0.19f),p(0.29f,-0.19f),1.dp.toPx())
-                        drawLine(background,p(-0.92f,0.15f),p(0.94f,0.15f),3.dp.toPx())
-                        drawLine(Color.White,p(0.83f,-0.19f),p(1.07f,-0.10f),3.dp.toPx())
-                        drawLine(Color(0xFFFF5353),p(-1.06f,-0.17f),p(-0.91f,-0.17f),3.dp.toPx())
-                        for (x in listOf(-0.72f,0.72f)) {
-                            drawCircle(background,scale*0.25f,p(x,0.18f))
-                            drawCircle(muted,scale*0.16f,p(x,0.18f),style=Stroke(2.dp.toPx()))
-                            for (i in 0..4) {
-                                val rad = Math.toRadians(i*72.0)
-                                val d = Offset(kotlin.math.cos(rad).toFloat(),kotlin.math.sin(rad).toFloat())
-                                drawLine(muted,p(x,0.18f),p(x,0.18f)+d*scale*0.14f,1.5.dp.toPx())
-                            }
-                        }
+                    translate(center.x - width / 2, center.y - height / 2) {
+                        with(car) { draw(size = Size(width, height)) }
                     }
                 }
             }
