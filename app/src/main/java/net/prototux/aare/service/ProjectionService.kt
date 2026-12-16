@@ -134,6 +134,7 @@ class ProjectionService : Service() {
     private var wirelessProjection = false
     /** Kept in a field: SharedPreferences holds its listeners weakly. */
     private val settingsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "projection_paused" && settings.projectionPaused) stopEverything()
         if (key == "wireless" && !settings.wireless) wirelessTurnedOff()
     }
     /** Reconnecting a wireless link that dropped mid-drive ([reconnectWireless]). */
@@ -173,6 +174,10 @@ class ProjectionService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         goForeground()
+        if (settings.projectionPaused && !allowedWhileProjectionPaused(intent?.action)) {
+            stopEverything()
+            return START_NOT_STICKY
+        }
         when (intent?.action) {
             ACTION_USB -> IntentCompat.getParcelableExtra(intent, UsbManager.EXTRA_ACCESSORY, UsbAccessory::class.java)?.let { openUsb(it) }
             ACTION_WIRELESS -> intent.getStringExtra(EXTRA_DEVICE)?.let { connectWireless(it) }
@@ -219,6 +224,7 @@ class ProjectionService : Service() {
 
     /** Starts or stops the head unit server according to the settings. */
     private fun applyListeners() {
+        if (settings.projectionPaused) { tcpServer?.stop(); tcpServer = null; return }
         val lan = settings.headUnitServer && settings.headUnitServerLan
         val localhost = settings.headUnitServer && settings.headUnitServerLocalhost
         // A scope option changed (or LAN switched itself off after a session): listen again with it.
@@ -253,7 +259,7 @@ class ProjectionService : Service() {
      * foreground service because Android only lets foreground apps request Wi-Fi networks.
      */
     private fun connectWireless(address: String, retryWhenNotReady: Boolean = true) {
-        if (session != null || wirelessJob?.isActive == true) return
+        if (settings.projectionPaused || session != null || wirelessJob?.isActive == true) return
         val adapter = getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter ?: return
         val device = runCatching { adapter.getRemoteDevice(address) }.getOrNull() ?: return
         // Blocked for this car on its "Car quirks" page: never wireless, whatever else says.
@@ -526,6 +532,7 @@ class ProjectionService : Service() {
     }
 
     private fun openUsb(accessory: UsbAccessory, retryOpen: Boolean = true) {
+        if (settings.projectionPaused) return
         // A head unit back after a drop is announced twice (its re-attach, and our wait for it).
         val current = session
         if (current != null && UsbReattach.same(usbAccessory, accessory) &&
@@ -620,7 +627,7 @@ class ProjectionService : Service() {
         transport: Transport, wireless: Boolean, peerKey: String, trustOnFirstUse: Boolean, mirror: Boolean = true,
         wirelessHandshake: WirelessHandshake? = null, wirelessProjection: Boolean = false,
     ) {
-        if (destroyed) { transport.close(); return }
+        if (destroyed || settings.projectionPaused) { transport.close(); return }
         session?.let { old ->
             if (!replacesSession(wireless, lastSessionWireless, old.reachedHeadUnit, SystemClock.elapsedRealtime() - sessionStart)) {
                 log("already connected; refusing ${transport.name}")
@@ -1056,13 +1063,14 @@ class ProjectionService : Service() {
          * permission (Samsung). Hand it to the service, which asks for the permission and connects.
          */
         fun probeUsb(context: Context) {
-            if (_state.value.connected) return
+            if (Settings(context).projectionPaused || _state.value.connected) return
             val usb = context.getSystemService(UsbManager::class.java) ?: return
             val accessory = runCatching { usb.accessoryList }.getOrNull()?.firstOrNull { UsbAccessoryTransport.isAndroidAuto(it) } ?: return
             startUsb(context, accessory)
         }
 
         fun startUsb(context: Context, accessory: UsbAccessory) {
+            if (Settings(context).projectionPaused) return
             ContextCompat.startForegroundService(context, Intent(context, ProjectionService::class.java).setAction(ACTION_USB)
                 .putExtra(UsbManager.EXTRA_ACCESSORY, accessory))
         }
@@ -1070,7 +1078,7 @@ class ProjectionService : Service() {
         /** (Re)applies the listening settings: starts the service if something should listen. */
         fun startIdleIfEnabled(context: Context) {
             val s = Settings(context)
-            if (s.headUnitServer || _state.value.running) {
+            if (!s.projectionPaused && (s.headUnitServer || _state.value.running)) {
                 ContextCompat.startForegroundService(context, Intent(context, ProjectionService::class.java).setAction(ACTION_IDLE))
             }
         }
@@ -1081,11 +1089,13 @@ class ProjectionService : Service() {
          */
         /** Try to connect to a car already on Bluetooth (#56): opening AARE, or enabling wireless. */
         fun probeWireless(context: Context) {
-            if (!Settings(context).wireless) return
+            val settings = Settings(context)
+            if (settings.projectionPaused || !settings.wireless) return
             ContextCompat.startForegroundService(context, Intent(context, ProjectionService::class.java).setAction(ACTION_PROBE_WIRELESS))
         }
 
         fun startWireless(context: Context, address: String) {
+            if (Settings(context).projectionPaused) return
             val intent = Intent(context, ProjectionService::class.java).setAction(ACTION_WIRELESS).putExtra(EXTRA_DEVICE, address)
             try {
                 ContextCompat.startForegroundService(context, intent)
@@ -1141,3 +1151,7 @@ internal fun replacesSession(newWireless: Boolean, oldWireless: Boolean, oldReac
 
 /** How long a USB session must have been waiting for the head unit before a new link may replace it. */
 internal const val REPLACE_AFTER_MS = 2_000L
+
+/** Old notification intents and sticky restarts must not grab projection while it is paused. */
+internal fun allowedWhileProjectionPaused(action: String?): Boolean =
+    action == ProjectionService.ACTION_STOP || action == ProjectionService.ACTION_DOWNLOAD_CERT

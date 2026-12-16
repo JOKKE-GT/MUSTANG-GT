@@ -856,6 +856,13 @@
     <string name="shizuku_setup_not_granted">Niet verleend: %1$s</string>
     <string name="shizuku_setup_notification_access">Meldingstoegang</string>
     <string name="shizuku_setup_helper_failed">Shizuku\'s helper is niet gestart. Controleer of Shizuku draait en AARE toestaat.</string>
+    <string name="mustang_projection_mode">Schermkeuze</string>
+    <string name="mustang_projection_paused">Mustang-dashboard gepauzeerd — verbindt niet automatisch</string>
+    <string name="mustang_projection_active">Mustang-dashboard klaar om te verbinden</string>
+    <string name="mustang_projection_hint">Wissel alleen bij stilstand. Verbreek eerst de verbinding, schakel Android Auto hieronder zo nodig in en verbind opnieuw. Android kan vragen welke app je wilt gebruiken; wis indien nodig de standaard USB-keuze in de systeeminstellingen. Hiermee start Google Android Auto niet vanzelf.</string>
+    <string name="mustang_projection_disconnect">Verbreek de verbinding met de auto en laat de huidige verbinding sluiten voordat je wisselt.</string>
+    <string name="mustang_projection_resume">Mustang-dashboard gebruiken</string>
+    <string name="mustang_projection_pause">Mustang pauzeren voor Android Auto</string>
     <string name="aa_section_title">Googles Android Auto</string>
     <string name="aa_state_enabled">Geïnstalleerd en ingeschakeld: wanneer een auto verbindt, kan Android deze aan Android Auto geven in plaats van AARE, of vragen welke app te gebruiken.</string>
     <string name="aa_state_disabled">Uitgeschakeld: Android Auto neemt de auto niet over. De gegevens blijven bewaard.</string>

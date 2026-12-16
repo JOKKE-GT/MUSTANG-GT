@@ -62,6 +62,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("hu_server_localhost", false)
         set(v) = prefs.edit { putBoolean("hu_server_localhost", v) }
 
+    /** Explicit phone-side handover: do not claim a car while the user wants stock Android Auto. */
+    var projectionPaused: Boolean
+        get() = prefs.getBoolean("projection_paused", false)
+        set(v) = prefs.edit { putBoolean("projection_paused", v) }
+
     /** Connect wirelessly to bonded head units that advertise wireless Android Auto. */
     var wireless: Boolean
         get() = prefs.getBoolean("wireless", true)

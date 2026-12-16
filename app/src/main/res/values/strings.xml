@@ -207,6 +207,13 @@
     <string name="shizuku_setup_not_granted">Not granted: %1$s</string>
     <string name="shizuku_setup_notification_access">Notification access</string>
     <string name="shizuku_setup_helper_failed">Shizuku\'s helper didn\'t start. Check that Shizuku is running and allows AARE.</string>
+    <string name="mustang_projection_mode">Projection choice</string>
+    <string name="mustang_projection_paused">Mustang dashboard paused — will not connect automatically</string>
+    <string name="mustang_projection_active">Mustang dashboard ready to connect</string>
+    <string name="mustang_projection_hint">Only switch while parked. Disconnect first, enable Android Auto below if needed and reconnect. Android may ask which app to use; clear the USB default in system settings if necessary. This does not start Google Android Auto by itself.</string>
+    <string name="mustang_projection_disconnect">Disconnect the car and allow the current connection to close before switching.</string>
+    <string name="mustang_projection_resume">Use Mustang dashboard</string>
+    <string name="mustang_projection_pause">Pause Mustang for Android Auto</string>
     <string name="aa_section_title">Google\'s Android Auto</string>
     <string name="aa_state_enabled">Installed and enabled: when a car connects, Android may give it to Android Auto instead of AARE, or ask which app to use.</string>
     <string name="aa_state_disabled">Disabled: Android Auto doesn\'t take the car. Its data is kept.</string>
