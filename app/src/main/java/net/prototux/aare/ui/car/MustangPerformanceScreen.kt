@@ -280,7 +280,7 @@ internal fun CompassPlot(heading: Float?, diameter: androidx.compose.ui.unit.Dp 
 private fun AttitudePlot(degrees: Float?, front: Boolean) {
     val valid = degrees?.takeIf { it.isFinite() && it in -180f..180f }
     val angle by animateFloatAsState(valid?.coerceIn(-30f, 30f) ?: 0f, tween(240), label = "attitude")
-    val car = painterResource(if (front) R.drawable.mustang_gt_front else R.drawable.mustang_gt_side)
+    val car = painterResource(if (front) R.drawable.mustang_gt_front else R.drawable.mustang_gt_widget_photo)
     Box(Modifier.fillMaxWidth().height(132.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val scale = minOf(size.width / 2.8f, size.height / 2.6f)
@@ -297,7 +297,7 @@ private fun AttitudePlot(degrees: Float?, front: Boolean) {
                 // Both transparent assets have their pivot at the viewport centre.
                 // Keep the approved front-view ratio and avoid stretching either illustration.
                 val width = scale * if (front) 1.90f else 2.24f
-                val height = width * if (front) 0.80f else (98f / 248f)
+                val height = width * if (front) 0.80f else (50f / 92f)
                 rotate(if (front) angle else -angle, center) {
                     translate(center.x - width / 2, center.y - height / 2) {
                         with(car) { draw(size = Size(width, height)) }

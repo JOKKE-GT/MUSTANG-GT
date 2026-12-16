@@ -11,10 +11,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.asImageBitmap
-import android.graphics.BitmapFactory
 import android.os.SystemClock
-import android.util.Base64
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -193,12 +190,9 @@ internal fun MustangWidget(modifier: Modifier = Modifier) {
             }
         }
         UntamedAccent(accelerationG, mirrored = false, modifier = Modifier.width(110.dp))
-        val photo = remember {
-            val bytes = Base64.decode("UklGRq4DAABXRUJQVlA4WAoAAAAQAAAAWwAAMQAAQUxQSCQBAAARP6CmbSQ2dzRuuq9bi4gA+ydagCvJtqpqXY3P5VmKkzqkDqlD6twYO/v/69o++1ka0f8JwH+80GyNx5vxuFUMBBTWmpLDSckyo1aaMk5tE/kzZZ9ZfPkXcVbZ1It4Ha45Mc8spicXffDUiT3MsTz46NplqJNRJ9vDTDlnZViS6et2M2nnkrSx2LAclyepTkxdzM6K9MXQR2QuZyYsFEaOsE8Ae0E1AAdBO2FkAzdJHnCXVJN3EDaX9AnkhSktyAcg6RPAMxJeRHwBuEdcVRxdtLEZgD4RhRYABM3RRRvpAlBnogqSg+KILSxZAKCKOaTXWa46rgfmZ4pOsVgMgkGcy3WI223GNmJPkS6483EektXqMimB/xiZQaxaXa8dSw6gLPy+VlA4IGQCAADwDwCdASpcADIAPwFusFErJiSirBOcQWAgCWcA0jm9cZ8dXdLpo6tHvtk4fLkkt++v7ddsJHYEuboaubh9zmm+wVoWhcLSR9lxYYQ/0lsLZc4g1k0EaGrGu7gREN+OLXfSNkzvlcPdQMLlSyF3+RFdq8ybV1geJX3ft6Hmp4S0LoaaJVEcVWugAP74R7H0XN0zX/AyEWcg+jJwnDEN7O8q6sFHzI4zsv4c4MlqABIjt8Wv6lcFPdTPAU0cQw7Gm9ddnCzyfUXKhUP9+228O3PevqYtRbYJXNt+AMrqfDCx1mHL+Zyztz9GMPpg2FIbUPz7VrSYD1tYiOZr4DDGs3Qnd9tey/xNsI0x6uGoi4SoxlZuYYCCIBtvLs73CPFpRIVq9Pj/tBa55oX5Y6+Gz1nF6RehB0kVzCGjkTQT8GJpvcDJvKQBSEALprJTKkW+HtO0yRmedJVGiqMmrxkgmSSgEeBosWG6+d53MDTd5hQTOwON7xHu1Uqw+QppQRoCvpVqvp2vQ3sT0a9YowZi/x0gGwzW8ur4PhfmYab2L08MNiB7WYWG0LDd25owkAdIu1TbtPtd5kJPXJ22Q2a+fZhlXsSiVF4qBTOHQxAZHzAb3Vjx4NDbVJ76QRpxWqrT415B/HvbkQB6a9QR9I+dV9JUYEyIYtAUDfdMO5oCl7C5ynsb8W56vkrOTVB69exREW6EEn9HUTpXqkBxu2w7hTMQnS7kCgpFi3DfHID1Ittu6wqOt1OpkMyB6QbhQpYgQGvkcRzv/9S69dr1mItMKCngcQ4r5zOZBBaMV63FKMqwEC74AAA=", Base64.DEFAULT)
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-        }
+        val photo = androidx.compose.ui.res.painterResource(net.prototux.aare.R.drawable.mustang_gt_widget_photo)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (photo != null) Image(photo, contentDescription = "Mustang Mach-E GT", modifier = Modifier.width(104.dp).height(58.dp))
+            Image(photo, contentDescription = "Mustang Mach-E GT", modifier = Modifier.width(104.dp).height(58.dp))
             Text(percent?.let { "${it.roundToInt()}%" } ?: "— %", color = Color.White,
                 style = MaterialTheme.typography.titleLarge.copy(fontSize = 26.sp, fontWeight = FontWeight.Bold), maxLines = 1)
         }
