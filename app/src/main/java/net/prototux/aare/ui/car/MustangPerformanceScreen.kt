@@ -280,8 +280,9 @@ private fun AttitudePlot(degrees: Float?, front: Boolean) {
     val angle by animateFloatAsState(valid?.coerceIn(-30f, 30f) ?: 0f, tween(240), label = "attitude")
     Box(Modifier.fillMaxWidth().height(132.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
-            val scale = minOf(size.width / 2.6f, size.height / 2.1f)
+            val scale = minOf(size.width / 2.8f, size.height / 2.6f)
             if (scale <= 0f) return@Canvas
+            // Front view: approximate 1.25:1 width-to-height, rather than a flattened silhouette.
             fun p(x: Float, y: Float) = center + Offset(x * scale, y * scale)
             fun shape(color: Color, vararg points: Pair<Float, Float>) {
                 val path = androidx.compose.ui.graphics.Path().apply {
@@ -302,11 +303,24 @@ private fun AttitudePlot(degrees: Float?, front: Boolean) {
             }
             if (valid != null) {
                 rotate(if (front) angle else -angle, center) {
+                    // Preserve a taller front profile while keeping the rotation pivot fixed.
+                    val frontHeight = 1.65f
+                    fun p(x: Float, y: Float) = center + Offset(x * scale, y * scale * if (front) frontHeight else 1f)
+                    fun shape(color: Color, vararg points: Pair<Float, Float>) {
+                        val path = androidx.compose.ui.graphics.Path().apply {
+                            points.forEachIndexed { i, (x, y) ->
+                                val q = p(x, y)
+                                if (i == 0) moveTo(q.x, q.y) else lineTo(q.x, q.y)
+                            }
+                            close()
+                        }
+                        drawPath(path, color)
+                    }
                     val paint = Color(0xFF687B89)
                     val glass = Color(0xFF182A36)
                     if (front) {
                         for (x in listOf(-0.77f,0.77f)) {
-                            drawRoundRect(background, p(x-0.13f,0.04f), Size(scale*0.26f,scale*0.36f),
+                            drawRoundRect(background, p(x-0.13f,0.04f), Size(scale*0.26f,scale*0.36f*frontHeight),
                                 androidx.compose.ui.geometry.CornerRadius(scale*0.05f))
                         }
                         shape(paint,-0.98f to 0.24f,-0.99f to -0.07f,-0.85f to -0.23f,-0.58f to -0.30f,
