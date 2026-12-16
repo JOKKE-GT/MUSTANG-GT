@@ -863,6 +863,8 @@
     <string name="mustang_projection_disconnect">Verbreek de verbinding met de auto en laat de huidige verbinding sluiten voordat je wisselt.</string>
     <string name="mustang_projection_resume">Mustang-dashboard gebruiken</string>
     <string name="mustang_projection_pause">Mustang pauzeren voor Android Auto</string>
+    <string name="mustang_audio_recheck">Geluidsstatus vernieuwen</string>
+    <string name="mustang_audio_shizuku_stopped">Shizuku draait niet. Als het stopte bij het aansluiten van USB, controleer de status bij stilstand. Geluidsopname kan een alternatief zijn voor apps die dit toestaan.</string>
     <string name="aa_section_title">Googles Android Auto</string>
     <string name="aa_state_enabled">Geïnstalleerd en ingeschakeld: wanneer een auto verbindt, kan Android deze aan Android Auto geven in plaats van AARE, of vragen welke app te gebruiken.</string>
     <string name="aa_state_disabled">Uitgeschakeld: Android Auto neemt de auto niet over. De gegevens blijven bewaard.</string>

@@ -56,6 +56,15 @@ class CaptureStatusTest {
         assertEquals(State.NEEDS_SETUP, r.of(SHIZUKU).state)
     }
 
+    @Test fun losingShizukuWithPlaybackConsentChangesExpectedMethod() {
+        val running = CaptureStatus.report(setup(shizukuInstalled = true, shizukuRunning = true,
+            shizukuAllowed = true, consent = true), null, emptyMap(), null)
+        assertEquals(SHIZUKU_POLICY, running.active)
+        val stopped = CaptureStatus.report(setup(shizukuInstalled = true, consent = true), null, emptyMap(), null)
+        assertEquals(PLAYBACK_CAPTURE, stopped.active)
+        assertEquals(Reason.SHIZUKU_NOT_RUNNING, stopped.of(SHIZUKU_POLICY).reason)
+    }
+
     @Test fun beforeADriveARefusalMovesWhatIsExpected() {
         val refused = mapOf(ROOT_POLICY to CaptureStatus.Refusal("SecurityException: denied", 1_000L))
         val r = CaptureStatus.report(setup(rootFound = true, rootAllowed = true), null, refused, null)

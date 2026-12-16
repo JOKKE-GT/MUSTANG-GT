@@ -214,6 +214,8 @@
     <string name="mustang_projection_disconnect">Disconnect the car and allow the current connection to close before switching.</string>
     <string name="mustang_projection_resume">Use Mustang dashboard</string>
     <string name="mustang_projection_pause">Pause Mustang for Android Auto</string>
+    <string name="mustang_audio_recheck">Refresh audio status</string>
+    <string name="mustang_audio_shizuku_stopped">Shizuku is not running. If it stopped when you connected USB, check its status while parked. Playback capture may be an alternative for apps that allow it.</string>
     <string name="aa_section_title">Google\'s Android Auto</string>
     <string name="aa_state_enabled">Installed and enabled: when a car connects, Android may give it to Android Auto instead of AARE, or ask which app to use.</string>
     <string name="aa_state_disabled">Disabled: Android Auto doesn\'t take the car. Its data is kept.</string>

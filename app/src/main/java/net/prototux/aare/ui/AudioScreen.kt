@@ -39,6 +39,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -78,13 +79,22 @@ internal fun AudioSettings(settings: Settings, state: ProjectionService.State, r
         if (r.resultCode == android.app.Activity.RESULT_OK && r.data != null) ProjectionService.giveAudioConsent(ctx, r.resultCode, r.data!!)
         recheck()
     }
-    // Shizuku itself needs Android 12 (CaptureMethods.shizukuAvailable); its listener is never
-    // registered below that, so it's never live when there's no binder to answer it.
+    // USB attachment can stop wireless-debugging Shizuku. Reflect binder arrival and death
+    // immediately, not just permission grants or returning from another screen.
+    val latestRecheck by rememberUpdatedState(recheck)
     DisposableEffect(Unit) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val l = Shizuku.OnRequestPermissionResultListener { _, _ -> recheck() }
-            runCatching { Shizuku.addRequestPermissionResultListener(l) }
-            onDispose { runCatching { Shizuku.removeRequestPermissionResultListener(l) } }
+            val permission = Shizuku.OnRequestPermissionResultListener { _, _ -> latestRecheck() }
+            val received = Shizuku.OnBinderReceivedListener { latestRecheck() }
+            val died = Shizuku.OnBinderDeadListener { latestRecheck() }
+            runCatching { Shizuku.addRequestPermissionResultListener(permission) }
+            runCatching { Shizuku.addBinderReceivedListener(received) }
+            runCatching { Shizuku.addBinderDeadListener(died) }
+            onDispose {
+                runCatching { Shizuku.removeRequestPermissionResultListener(permission) }
+                runCatching { Shizuku.removeBinderReceivedListener(received) }
+                runCatching { Shizuku.removeBinderDeadListener(died) }
+            }
         } else onDispose {}
     }
     @Suppress("UNUSED_EXPRESSION") refresh
@@ -106,6 +116,12 @@ internal fun AudioSettings(settings: Settings, state: ProjectionService.State, r
     )
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         StatusCard(report)
+        OutlinedButton(onClick = recheck, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.mustang_audio_recheck))
+        }
+        if (setup.shizukuInstalled && !setup.shizukuRunning) {
+            Text(stringResource(R.string.mustang_audio_shizuku_stopped), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Section(stringResource(R.string.audio_how_title)) {
             Row(verticalAlignment = Alignment.Top) {
                 Icon(Icons.Rounded.Warning, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.tertiary)
