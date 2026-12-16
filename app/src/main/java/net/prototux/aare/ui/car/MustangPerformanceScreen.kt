@@ -316,7 +316,10 @@ private fun AttitudePlot(degrees: Float?, front: Boolean) {
                         }
                         drawPath(path, color)
                     }
+                    // Layered bodywork highlights retain the approved silhouette and pivot.
                     val paint = Color(0xFF687B89)
+                    val highlight = Color(0xFF9BAEBB)
+                    val shadow = Color(0xFF354854)
                     val glass = Color(0xFF182A36)
                     if (front) {
                         for (x in listOf(-0.77f,0.77f)) {
@@ -325,6 +328,8 @@ private fun AttitudePlot(degrees: Float?, front: Boolean) {
                         }
                         shape(paint,-0.98f to 0.24f,-0.99f to -0.07f,-0.85f to -0.23f,-0.58f to -0.30f,
                             -0.39f to -0.57f,0.39f to -0.57f,0.58f to -0.30f,0.85f to -0.23f,0.99f to -0.07f,0.98f to 0.24f)
+                        shape(shadow,-0.98f to 0.12f,0.98f to 0.12f,0.98f to 0.24f,-0.98f to 0.24f)
+                        shape(highlight,-0.85f to -0.23f,-0.58f to -0.30f,0.58f to -0.30f,0.85f to -0.23f,0.52f to -0.17f,-0.52f to -0.17f)
                         shape(glass,-0.49f to -0.30f,-0.34f to -0.51f,0.34f to -0.51f,0.49f to -0.30f)
                         shape(background,-0.52f to -0.12f,0.52f to -0.12f,0.43f to 0.12f,-0.43f to 0.12f)
                         shape(background,-0.75f to 0.16f,0.75f to 0.16f,0.63f to 0.25f,-0.63f to 0.25f)
@@ -337,8 +342,14 @@ private fun AttitudePlot(degrees: Float?, front: Boolean) {
                         shape(paint,-1.12f to 0.19f,-1.12f to -0.04f,-0.98f to -0.23f,-0.67f to -0.34f,
                             -0.38f to -0.56f,0.13f to -0.57f,0.49f to -0.33f,0.92f to -0.22f,
                             1.12f to -0.08f,1.10f to 0.19f)
+                        shape(shadow,-1.10f to 0.09f,1.10f to 0.09f,1.10f to 0.19f,-1.12f to 0.19f)
+                        shape(highlight,-0.98f to -0.23f,-0.67f to -0.34f,0.49f to -0.33f,0.92f to -0.22f,0.55f to -0.17f,-0.85f to -0.17f)
                         shape(glass,-0.75f to -0.32f,-0.36f to -0.51f,0.10f to -0.51f,0.39f to -0.32f)
                         drawLine(background,p(-0.05f,-0.51f),p(-0.05f,-0.31f),3.dp.toPx())
+                        drawLine(shadow,p(-0.05f,-0.30f),p(-0.05f,0.09f),1.dp.toPx())
+                        drawLine(shadow,p(0.39f,-0.31f),p(0.48f,0.09f),1.dp.toPx())
+                        drawLine(highlight,p(-0.28f,-0.19f),p(-0.12f,-0.19f),1.dp.toPx())
+                        drawLine(highlight,p(0.13f,-0.19f),p(0.29f,-0.19f),1.dp.toPx())
                         drawLine(background,p(-0.92f,0.15f),p(0.94f,0.15f),3.dp.toPx())
                         drawLine(Color.White,p(0.83f,-0.19f),p(1.07f,-0.10f),3.dp.toPx())
                         drawLine(Color(0xFFFF5353),p(-1.06f,-0.17f),p(-0.91f,-0.17f),3.dp.toPx())
