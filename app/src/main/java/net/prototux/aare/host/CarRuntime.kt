@@ -17,6 +17,7 @@ import androidx.car.app.CarContext
 import androidx.car.app.constraints.ConstraintManager
 import androidx.car.app.model.Alert
 import androidx.car.app.navigation.model.Trip
+import androidx.car.app.navigation.model.NavigationTemplate
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -66,6 +67,7 @@ import net.prototux.aare.car.PerformanceMonitor
 import net.prototux.aare.car.PerformancePeaks
 import net.prototux.aare.car.performanceAccessible
 import net.prototux.aare.ui.car.MustangPerformanceScreen
+import net.prototux.aare.ui.car.LocalMustangOverlayAllowed
 import net.prototux.aare.ui.car.BrowserScreen
 import net.prototux.aare.ui.car.CarActions
 import net.prototux.aare.ui.car.CarAppEntry
@@ -1186,6 +1188,12 @@ class CarRuntime(
         CompositionLocalProvider(
             LocalDensity provides Density(baseDensity.density, baseDensity.fontScale * ui.textScale),
             LocalCarControlScale provides ui.controlScale,
+            LocalMustangOverlayAllowed provides { id: String ->
+                // Observe existing connection state only; never start or resize a map for a widget.
+                val conn = connections[id]
+                conn != null && conn.status == CarAppConnection.Status.READY &&
+                    allowsMustangNavigationOverlay(conn.template?.javaClass)
+            },
         ) {
             CarTheme(night = ui.night, theme = ui.theme) {
                 CarShell(
@@ -1299,3 +1307,8 @@ class CarRuntime(
         val active: CarRuntime? get() = running.lastOrNull { it.primary } ?: running.lastOrNull()
     }
 }
+
+/** Only a known navigation canvas may carry the optional parked GT overlay. Search, route preview,
+ * map-with-content and unknown/standalone screens keep their controls unobstructed. */
+internal fun allowsMustangNavigationOverlay(templateClass: Class<*>?): Boolean =
+    templateClass == NavigationTemplate::class.java

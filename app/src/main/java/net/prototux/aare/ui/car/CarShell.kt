@@ -59,6 +59,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -110,6 +111,9 @@ import net.prototux.aare.ui.theme.LocalCarDimens
 import net.prototux.aare.ui.theme.LocalCarTheme
 import net.prototux.aare.ui.theme.SegmentFont
 import net.prototux.aare.ui.theme.appIconFilter
+
+// Preview/mockup shells have no hosted connection; the real runtime supplies its live template policy.
+internal val LocalMustangOverlayAllowed = compositionLocalOf<(String) -> Boolean> { { true } }
 
 /**
  * Root of the car screen: a rail on the driver's side and the content area.
@@ -198,8 +202,8 @@ internal fun ContentArea(
                     app != null && secondary != null -> SplitPane(app, secondary, state, actions, appContent, Modifier.fillMaxSize())
                     app != null && app.isNavigation -> Box(Modifier.fillMaxSize()) {
                         appContent(app, Modifier.fillMaxSize())
-                        if (!state.drivingRestricted) {
-                            MustangNavigationOverlay()
+                        if (!state.drivingRestricted && LocalMustangOverlayAllowed.current(app.id)) {
+                            key(app.id) { MustangNavigationOverlay() }
                         }
                     }
                     app != null -> appContent(app, Modifier.fillMaxSize())
@@ -688,8 +692,8 @@ private fun NavCard(state: CarUiState, actions: CarActions, navMap: @Composable 
             Box(Modifier.fillMaxSize()) {
                 navMap(nav, Modifier.fillMaxSize())
                 // Keep native navigation controls and route instructions unobstructed while driving.
-                if (!state.drivingRestricted) {
-                    MustangNavigationOverlay()
+                if (!state.drivingRestricted && LocalMustangOverlayAllowed.current(nav.id)) {
+                    key(nav.id) { MustangNavigationOverlay() }
                 }
             }
         } else {
