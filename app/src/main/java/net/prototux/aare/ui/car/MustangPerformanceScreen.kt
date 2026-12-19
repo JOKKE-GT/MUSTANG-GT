@@ -30,8 +30,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -39,6 +41,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import net.prototux.aare.R
@@ -131,14 +134,8 @@ internal fun MustangPerformanceScreen(
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Column(Modifier.weight(1f)) {
-                            AttitudePlot(sample.pitchDeg, front = false)
-                            Text("Pitch", color = muted, style = MaterialTheme.typography.labelSmall)
-                        }
-                        Column(Modifier.weight(1f)) {
-                            AttitudePlot(sample.rollDeg, front = true)
-                            Text("Roll", color = muted, style = MaterialTheme.typography.labelSmall)
-                        }
+                        AttitudePlot(sample.pitchDeg, MustangAttitude.PITCH, Modifier.weight(1f))
+                        AttitudePlot(sample.rollDeg, MustangAttitude.ROLL, Modifier.weight(1f))
                     }
                     Readout(R.string.mustang_grade, sample.gradePercent, "%", calculated, 1)
                     Readout(R.string.mustang_pitch, sample.pitchDeg, "°", measured, 1)
@@ -275,41 +272,52 @@ internal fun CompassPlot(heading: Float?, diameter: androidx.compose.ui.unit.Dp 
     }
 }
 
-/** Mach-E GT vector attitude illustration, not a road-grade measurement. */
+/** Keep the scale and the readout outside the rotating image, including at the end stops. */
 @Composable
-private fun AttitudePlot(degrees: Float?, front: Boolean) {
-    val valid = degrees?.takeIf { it.isFinite() && it in -180f..180f }
-    val angle by animateFloatAsState(valid?.coerceIn(-30f, 30f) ?: 0f, tween(240), label = "attitude")
-    val car = painterResource(if (front) R.drawable.mustang_gt_front else R.drawable.mustang_gt_widget_photo)
-    Box(Modifier.fillMaxWidth().height(132.dp), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            val scale = minOf(size.width / 2.8f, size.height / 2.6f)
-            if (scale <= 0f) return@Canvas
-            fun p(x: Float, y: Float) = center + Offset(x * scale, y * scale)
-            drawLine(muted.copy(alpha = 0.55f), p(-1.22f, 0f), p(1.22f, 0f), 1.dp.toPx())
-            for (tick in -30..30 step 10) {
-                val rad = Math.toRadians(tick.toDouble())
-                val d = Offset(kotlin.math.sin(rad).toFloat(), -kotlin.math.cos(rad).toFloat())
-                drawLine(if (tick == 0) orange else muted, center + d * scale * 0.82f,
-                    center + d * scale * 0.98f, 1.dp.toPx())
+private fun AttitudePlot(degrees: Float?, axis: MustangAttitude, modifier: Modifier) {
+    val dial = attitudeDialDegrees(degrees)
+    val angle by animateFloatAsState(dial ?: 0f, tween(240), label = axis.name)
+    val car = painterResource(axis.image)
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.fillMaxWidth()) {
+            for (label in listOf("−30°", "0°", "+30°")) {
+                Text(label, Modifier.weight(1f), color = muted, textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.labelSmall, maxLines = 1)
             }
-            if (valid != null) {
-                // Both transparent assets have their pivot at the viewport centre.
-                // Keep the approved front-view ratio and avoid stretching either illustration.
-                val width = scale * if (front) 1.90f else 2.24f
-                val height = width * if (front) 0.80f else (50f / 92f)
-                rotate(if (front) angle else -angle, center) {
-                    translate(center.x - width / 2, center.y - height / 2) {
-                        with(car) { draw(size = Size(width, height)) }
+        }
+        Canvas(Modifier.fillMaxWidth().height(8.dp)) {
+            // End ticks line up with the centres of the outer label columns.
+            val halfSpan = size.width / 3f
+            for (tick in -3..3) {
+                val x = center.x + halfSpan * tick / 3f
+                val h = if (tick == 0 || tick == -3 || tick == 3) 3.dp.toPx() else 1.5.dp.toPx()
+                drawLine(muted, Offset(x, center.y - h), Offset(x, center.y + h), 1.dp.toPx())
+            }
+            if (dial != null) {
+                drawCircle(orange, 3.dp.toPx(), center + Offset(halfSpan * angle / ATTITUDE_LIMIT, 0f))
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(112.dp).drawWithCache {
+            val area = Size(size.width - 12.dp.toPx(), size.height - 4.dp.toPx())
+            val imageSize = attitudeImageSize(car.intrinsicSize, area)
+            val light = Brush.radialGradient(listOf(Color(0xFF485462), panel))
+            onDrawBehind {
+                if (dial != null) drawRect(light)
+                drawLine(muted.copy(alpha = 0.5f), Offset(0f, center.y), Offset(size.width, center.y), 1.dp.toPx())
+                if (dial != null && imageSize != Size.Zero) {
+                    rotate(axis.rotation(angle), center) {
+                        translate(center.x - imageSize.width / 2, center.y - imageSize.height / 2) {
+                            with(car) { draw(size = imageSize) }
+                        }
                     }
                 }
             }
+        })
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(axis.title), color = muted, style = MaterialTheme.typography.labelMedium)
+            Text(degrees?.takeIf { dial != null }?.let { "${formatMeasurement(it, 1)}°" } ?: "—",
+                color = if (dial == null) muted else orange, style = MaterialTheme.typography.labelLarge)
         }
-        Text(valid?.let { "${formatMeasurement(it, 1)}°" } ?: "—",
-            Modifier.align(Alignment.BottomCenter), color = if (valid == null) muted else orange,
-            style = MaterialTheme.typography.labelLarge)
-        Text("−30°   0°   +30°", Modifier.align(Alignment.TopCenter), color = muted,
-            style = MaterialTheme.typography.labelSmall)
     }
 }
 
