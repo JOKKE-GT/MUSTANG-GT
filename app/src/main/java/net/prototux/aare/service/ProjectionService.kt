@@ -94,6 +94,7 @@ class ProjectionService : Service() {
         val lastError: String? = null,
         /** The last head unit certificate refused as not trusted yet (new or changed), for the Trust button. */
         val pendingTrust: PinRefusal? = null,
+        val videoProfile: StateFlow<CarSession.VideoProfile?>? = null,
     )
 
     private val main = Handler(Looper.getMainLooper())
@@ -657,7 +658,8 @@ class ProjectionService : Service() {
         val s = CarSession(this, transport, cert.identity, settings, media, { projection }, wireless, peerKey, trustOnFirstUse, sessionListener, mirror,
             echoHeadUnitVersion = wirelessHandshake == WirelessHandshake.ADAPTER)
         session = s
-        _state.update { it.copy(connected = true, transport = transport.name, certificate = cert.name, lastError = null) }
+        _state.update { it.copy(connected = true, transport = transport.name, certificate = cert.name, lastError = null,
+            videoProfile = s.videoProfile) }
         s.start()
     }
 
@@ -734,7 +736,7 @@ class ProjectionService : Service() {
             }
             pinRefusal?.let { log("head unit ${ProtocolTrace.peer(it.peerKey)} showed certificate SHA-256 ${it.fingerprint}") }
             log("disconnected: $why")
-            _state.update { it.copy(connected = false, status = getString(R.string.notif_status_not_connected), video = "", lastError = why.takeIf { r -> "stopped" !in r && "ended" !in r },
+            _state.update { it.copy(connected = false, videoProfile = null, status = getString(R.string.notif_status_not_connected), video = "", lastError = why.takeIf { r -> "stopped" !in r && "ended" !in r },
                 // A later attempt that fails otherwise (USB retries every few seconds) keeps the Trust button.
                 pendingTrust = pinRefusal ?: it.pendingTrust) }
             updateNotification(getString(R.string.notif_status_not_connected))

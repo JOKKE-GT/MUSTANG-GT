@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gt_video_stream">Videoformaat · %1$d × %2$d · %3$d fps</string>
+    <string name="gt_video_target">Doelbitrate · %1$.2f Mbit/s</string>
+    <string name="gt_video_note">De auto bepaalt welke videoformaten beschikbaar zijn. Wijzigingen aan resolutie en beeldsnelheid gelden bij de volgende verbinding.</string>
+</resources>

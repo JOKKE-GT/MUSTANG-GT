@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import net.prototux.aare.car.CarData
+import net.prototux.aare.car.evReadings
 import kotlin.math.roundToInt
 import kotlin.math.abs
 
@@ -169,10 +170,12 @@ private fun UntamedAccent(accelerationG: Float, mirrored: Boolean, modifier: Mod
 internal fun MustangWidget(modifier: Modifier = Modifier) {
     val car by CarData.state.collectAsState()
     val demo = LocalMustangDemo.current.takeUnless { car.connected }
-    val percent = demo?.sample?.percent ?: if (car.connected) car.energyModel?.value?.batteryPercent
-        ?.takeIf { it.isFinite() && it in 0f..100f } else null
+    val live = remember(car.connected, car.connectionId, car.energyModel, car.fuel, car.reportedElectricOnly, car.advertised) {
+        car.evReadings()
+    }
+    val percent = demo?.sample?.percent ?: live.percent
     val accelerationG = untamedAccelerationG()
-    val range = demo?.sample?.rangeKm ?: if (car.connected) car.fuel?.value?.rangeKm?.takeIf { it >= 0 } else null
+    val range = demo?.sample?.rangeKm ?: live.rangeKm
     Column(
         modifier.width(202.dp).clip(RoundedCornerShape(12.dp))
             .background(Color(0xE61A2028)).padding(8.dp),

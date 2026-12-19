@@ -151,6 +151,8 @@ import net.prototux.aare.audio.CaptureOrder
 import net.prototux.aare.root.Root
 import net.prototux.aare.audio.CarMicForApps
 import net.prototux.aare.car.CarData
+import net.prototux.aare.car.EvReadings
+import net.prototux.aare.car.evReadings
 import net.prototux.aare.car.CarKeyAction
 import net.prototux.aare.car.DrivingMode
 import net.prototux.aare.car.PhoneLocationFeed
@@ -743,6 +745,21 @@ private fun ConnectionSettings(settings: Settings, refresh: Int) {
             }
         }
         Section(stringResource(R.string.setup_section_video)) {
+            val projection by ProjectionService.state.collectAsState()
+            projection.videoProfile?.let { stream ->
+                key(stream) {
+                    val profile by stream.collectAsState()
+                    profile?.let { video ->
+                        Text(stringResource(R.string.gt_video_stream, video.width, video.height, video.fps),
+                            style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.gt_video_target, video.targetBps / 1_000_000.0),
+                            style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(R.string.gt_video_note), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(8.dp))
+                    }
+                }
+            }
             Toggle(stringResource(R.string.setup_toggle_60fps_title), stringResource(R.string.setup_toggle_60fps_subtitle), fps60) { fps60 = it; settings.prefer60fps = it }
             Choices(stringResource(R.string.setup_choice_max_resolution), listOf(480, 720, 1080, 1440).map { "$it" to "${it}p" }, "$maxH") {
                 maxH = it.toInt(); settings.maxVideoHeight = maxH
@@ -1779,6 +1796,37 @@ private fun displayName(ctx: Context, uri: Uri): String =
         }
     }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: ctx.getString(R.string.cert_imported_fallback)
 
+/** Receipt times are meaningful even for event-driven sensors that only update on changes. */
+@Composable
+private fun EvSignals(ev: EvReadings, modelTime: Long?, fuelTime: Long?) {
+    @Composable fun signal(status: EvReadings.Signal, time: Long?): String {
+        val label = when (status) {
+            EvReadings.Signal.DISCONNECTED -> R.string.car_data_not_connected
+            EvReadings.Signal.NOT_ADVERTISED -> R.string.gt_ev_absent
+            EvReadings.Signal.WAITING -> R.string.gt_ev_waiting
+            EvReadings.Signal.INCOMPLETE -> R.string.gt_ev_partial
+            EvReadings.Signal.INVALID -> R.string.gt_ev_invalid
+            EvReadings.Signal.RECEIVED -> R.string.gt_ev_received
+        }
+        val stamp = time?.let { " · " + android.text.format.DateFormat.format("HH:mm:ss", it) }.orEmpty()
+        return stringResource(label) + stamp
+    }
+    Section(stringResource(R.string.gt_ev_title)) {
+        DataRow(stringResource(R.string.gt_ev_soc), ev.percent?.let { "%.1f%%".format(it) } ?: "—")
+        DataRow(stringResource(R.string.gt_ev_range), ev.rangeKm?.let { "$it km" } ?: "—")
+        ev.source?.let {
+            Text(stringResource(if (it == EvReadings.ChargeSource.ENERGY_MODEL) R.string.gt_ev_wh else R.string.gt_ev_level),
+                style = MaterialTheme.typography.bodySmall)
+        }
+        Spacer(Modifier.height(8.dp))
+        DataRow(stringResource(R.string.gt_ev_energy), signal(ev.model, modelTime))
+        DataRow(stringResource(R.string.gt_ev_fuel), signal(ev.fuel, fuelTime))
+        Spacer(Modifier.height(8.dp))
+        Text(stringResource(R.string.gt_ev_note), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 /** One label/value line; renders nothing when the car hasn't reported this value yet. */
 @Composable
 private fun DataRow(label: String, value: String?) {
@@ -1828,6 +1876,9 @@ private fun CarDataCard() {
         }
     }
     if (!car.connected) return
+    Spacer(Modifier.height(16.dp))
+    val ev = remember(car.connectionId, car.fuel, car.energyModel, car.reportedElectricOnly, car.advertised) { car.evReadings() }
+    EvSignals(ev, car.energyModel?.atMillis, car.fuel?.atMillis)
     Spacer(Modifier.height(16.dp))
     val on = stringResource(R.string.car_data_on); val off = stringResource(R.string.car_data_off)
     val yes = stringResource(R.string.car_data_yes); val no = stringResource(R.string.car_data_no)

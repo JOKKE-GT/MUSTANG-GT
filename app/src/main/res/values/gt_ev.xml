@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gt_ev_title">EV · last car readings</string>
+    <string name="gt_ev_soc">Traction battery</string>
+    <string name="gt_ev_range">Range</string>
+    <string name="gt_ev_wh">Charge from reported energy divided by capacity (Wh).</string>
+    <string name="gt_ev_level">Charge reported by an electric-only vehicle.</string>
+    <string name="gt_ev_energy">Energy · 23</string>
+    <string name="gt_ev_fuel">Level / range · 6</string>
+    <string name="gt_ev_absent">Not advertised</string>
+    <string name="gt_ev_waiting">Offered, no data</string>
+    <string name="gt_ev_received">Received</string>
+    <string name="gt_ev_invalid">Invalid</string>
+    <string name="gt_ev_partial">Incomplete</string>
+    <string name="gt_ev_note">Time of last packet in this session. No verified signals for drive power, regeneration or consumption in this connection.</string>
+</resources>

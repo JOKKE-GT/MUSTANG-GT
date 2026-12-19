@@ -49,6 +49,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import net.prototux.aare.Settings
 import net.prototux.aare.aap.AapLog
@@ -175,6 +176,10 @@ class CarSession(
     @Volatile private var encoder: VideoEncoder? = null
     @Volatile private var display: ProjectionDisplay? = null
     @Volatile private var touch: TouchMapper? = null
+    /** Negotiated stream and requested encoder target. Neither value measures the display's refresh rate. */
+    data class VideoProfile(val width: Int, val height: Int, val fps: Int, val targetBps: Int)
+    internal val videoProfile = MutableStateFlow<VideoProfile?>(null)
+
     /** Overrides for this specific head unit from vehicles.json (density, margins…), matched at discovery. */
     @Volatile private var vehicleOverride: VehicleOverride? = null
     /** Who the head unit said it is, at discovery. */
@@ -788,7 +793,10 @@ class CarSession(
             headersOnce = vehicleOverride?.videoHeadersOnce == true, sink = object : VideoEncoder.Sink {
             private var frames = 0
             // Per stream: a restart (new config, encoder error) starts again from the full bitrate.
-            private val abr = BitrateController(VideoEncoder.defaultBitrate(w, h, fps)) { encoder?.setBitrate(it) }
+            private var lastTarget = 0
+            private val abr = BitrateController(VideoEncoder.defaultBitrate(w, h, fps)) {
+                if (encoder === enc) enc.setBitrate(it)
+            }
             override fun onCodecConfig(data: ByteArray, offset: Int, length: Int) {
                 // The stream's profile, level and size (SPS, PPS): what a car's decoder may refuse.
                 net.prototux.aare.SessionAapLog.i("video codec config, $length bytes: " + hex(data, offset, minOf(length, 64)))
@@ -804,6 +812,11 @@ class CarSession(
                 }
                 ch.sendFrame(data, offset, length, ptsUs, keyFrame) { encoder?.recycle(it) }
                 abr.onFrame(ch)
+                // Publish only the first target and later changes, never an update per frame.
+                if (lastTarget != abr.bitrate && encoder === enc) {
+                    lastTarget = abr.bitrate
+                    videoProfile.value = VideoProfile(w, h, fps, lastTarget)
+                }
             }
             override fun onError(e: Exception) {
                 net.prototux.aare.SessionAapLog.e("video encoder failed, restarting", e)
@@ -908,6 +921,7 @@ class CarSession(
         if (display != null) logVideo()
         display?.release(); display = null
         encoder?.stop(); encoder = null
+        videoProfile.value = null
     }
 
     // ------------------------------------------------------------------ input

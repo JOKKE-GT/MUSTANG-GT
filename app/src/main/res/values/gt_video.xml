@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gt_video_stream">Negotiated · %1$d × %2$d · %3$d fps</string>
+    <string name="gt_video_target">Adaptive target · %1$.2f Mbit/s</string>
+    <string name="gt_video_note">These are the stream settings. The car decides which modes are available. Changes to resolution and frame rate apply at the next connection.</string>
+</resources>

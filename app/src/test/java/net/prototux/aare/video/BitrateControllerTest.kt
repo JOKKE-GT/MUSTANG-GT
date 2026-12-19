@@ -108,6 +108,51 @@ class BitrateControllerTest {
     }
 
     @Test
+    fun overflowOnFirstFrameOfConsecutiveWindowsIsCountedOncePerWindow() {
+        val c = BitrateController(start) {}
+        fun frame(now: Long, drops: Long) = c.onFrame(now, true, 0, drops, 20, 2)
+        frame(0, 0); frame(250, 0)
+        frame(260, 1); frame(510, 1)
+        assertEquals(1_000L, c.state.congestedMs)
+        frame(520, 2); frame(770, 2)
+        assertEquals(4_500_000, c.bitrate)
+        frame(780, 2); frame(1030, 2)
+        assertEquals(0L, c.state.congestedMs)
+    }
+
+    @Test
+    fun oldOverflowCountsAreIgnoredAfterPauseOrLongGap() {
+        val c = BitrateController(start) {}
+        fun frame(now: Long, drops: Long, active: Boolean = true) = c.onFrame(now, active, 0, drops, 20, 2)
+        frame(0, 0); frame(250, 0)
+        frame(300, 3, false); frame(310, 5); frame(560, 5)
+        assertEquals(0L, c.state.congestedMs)
+        frame(3000, 7); frame(3250, 7)
+        assertEquals(0L, c.state.congestedMs)
+    }
+
+    @Test
+    fun marginalLinkHoldsQualityThenFullyRecoversWithHeadroom() {
+        val c = BitrateController(start) {}
+        var now = 0L
+        fun windows(count: Int, latency: Long) = repeat(count) {
+            c.onFrame(now, true, 0, 0, 30, latency)
+            c.onFrame(now + 250, true, 0, 0, 30, latency)
+            now += 260
+        }
+        windows(6, 125)
+        assertEquals(4_500_000, c.bitrate)
+        windows(50, 95)
+        assertEquals(4_500_000, c.bitrate)
+        windows(39, 5)
+        assertEquals(4_500_000, c.bitrate)
+        windows(1, 5)
+        assertEquals(4_950_000, c.bitrate)
+        windows(200, 5)
+        assertEquals(start, c.bitrate)
+    }
+
+    @Test
     fun ackless() {
         // Head units that never ack: the channel reports it inactive, nothing ever changes.
         val applied = mutableListOf<Int>()

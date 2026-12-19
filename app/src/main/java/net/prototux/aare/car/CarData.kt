@@ -47,7 +47,8 @@ object CarData {
         val outsideTemperatureC: Float?, val batteryTemperatureC: Float?,
     ) {
         val batteryPercent: Float? get() =
-            if (batteryWh != null && capacityWh != null && capacityWh > 0) 100f * batteryWh / capacityWh else null
+            if (batteryWh != null && capacityWh != null && capacityWh > 0 && batteryWh in 0..capacityWh)
+                100f * batteryWh / capacityWh else null
     }
 
     data class State(
@@ -88,6 +89,8 @@ object CarData {
         /** Raw OBD-II trouble codes, as the car sends them. */
         val diagnostics: Timed<ByteArray>? = null,
         val energyModel: Timed<EnergyModel>? = null,
+        /** Before any compatibility overrides. Only an explicit electric-only profile identifies SOC. */
+        val reportedElectricOnly: Boolean = false,
     ) {
         fun has(type: SensorType) = type in advertised
 
@@ -129,6 +132,7 @@ object CarData {
     fun discovered(response: ServiceDiscoveryResponse, owner: Any? = null, forceElectric: Boolean = false) {
         val hu = response.headunitInfo
         val sensors = response.channelsList.firstOrNull { it.hasSensorSourceService() }?.sensorSourceService
+        val reported = sensors?.supportedFuelTypesList?.map { it.number }.orEmpty()
         synchronized(lock) {
             this.owner = owner
             loggedUnused.clear()
@@ -139,7 +143,8 @@ object CarData {
                     hu.year.ifEmpty { response.year }.trim().toIntOrNull()),
                 // sensor_type is optional: an unknown type parses as unset and would read as the default (location).
                 advertised = sensors?.sensorsList?.filter { it.hasSensorType() }?.map { it.sensorType }?.toSet().orEmpty(),
-                fuelTypes = fuelTypes(sensors?.supportedFuelTypesList?.map { it.number }.orEmpty(), forceElectric),
+                fuelTypes = fuelTypes(reported, forceElectric),
+                reportedElectricOnly = reportedElectricOnly(reported),
                 evConnectorTypes = sensors?.supportedEvConnectorTypesList?.map { it.number }.orEmpty(),
             )
         }
@@ -148,6 +153,9 @@ object CarData {
     /** AAP's FUEL_TYPE_UNKNOWN and FUEL_TYPE_ELECTRIC. */
     private const val FUEL_UNKNOWN = 0
     private const val FUEL_ELECTRIC = 10
+
+    internal fun reportedElectricOnly(reported: List<Int>) =
+        reported.isNotEmpty() && reported.all { it == FUEL_ELECTRIC }
 
     /**
      * The fuel types to tell apps. Some electric cars report none, or an unknown one (vehicles.json
@@ -252,8 +260,8 @@ object CarData {
             batch.tollCardDataList.lastOrNull()?.let { s = s.copy(tollCardPresent = Timed(it.isCardPresent, now)); changed += Kind.TOLL_CARD }
             batch.vehicleEnergyModelDataList.lastOrNull()?.takeIf { it.hasVehicleInfo() }?.vehicleInfo?.let { v ->
                 s = s.copy(energyModel = Timed(EnergyModel(
-                    if (v.hasBatteryLevelWh()) v.batteryLevelWh.value else null,
-                    if (v.hasBatteryCapacityWh()) v.batteryCapacityWh.value else null,
+                    if (v.hasBatteryLevelWh() && v.batteryLevelWh.hasValue()) v.batteryLevelWh.value else null,
+                    if (v.hasBatteryCapacityWh() && v.batteryCapacityWh.hasValue()) v.batteryCapacityWh.value else null,
                     if (v.hasHvacStatus() && v.hvacStatus != VehicleEnergyModelData.HvacStatus.UNKNOWN_HVAC_STATUS)
                         v.hvacStatus == VehicleEnergyModelData.HvacStatus.ON_HVAC_STATUS else null,
                     if (v.hasExternalTempCelsius()) v.externalTempCelsius else null,

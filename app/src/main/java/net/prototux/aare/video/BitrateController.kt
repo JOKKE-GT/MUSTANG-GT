@@ -50,7 +50,8 @@ class BitrateController(
     )
 
     /** What one window of frames showed. */
-    data class Tick(val durationMs: Long, val congested: Boolean, val overflowed: Boolean)
+    data class Tick(val durationMs: Long, val congested: Boolean, val overflowed: Boolean,
+                    val roomToIncrease: Boolean = true)
 
     /** The bitrate, and how long the link has been congested or calm (ms, leaky). */
     data class State(val bitrate: Int, val congestedMs: Long = 0, val calmMs: Long = 0)
@@ -88,7 +89,9 @@ class BitrateController(
         if (windowStart < 0) {
             windowStart = nowMs
             frames = 0; pendingSum = 0; ackSum = 0; sendSum = 0
-            dropsAtStart = congestionDrops
+            // The first frame of a new window can itself overflow the backlog. Keep the
+            // last counter from the preceding window, except after a pause or counter reset.
+            if (lastFrame < 0 || congestionDrops < dropsAtStart) dropsAtStart = congestionDrops
         }
         lastFrame = nowMs
         frames++
@@ -101,7 +104,13 @@ class BitrateController(
         val meanPending = pendingSum.toDouble() / frames
         val meanAck = ackSum.toDouble() / frames
         val meanSend = sendSum.toDouble() / frames
-        val tick = Tick(elapsed, congested(meanPending, meanAck, meanSend, params), congestionDrops > dropsAtStart)
+        // Leave headroom for the next increase. A nearly full link holds the current
+        // quality instead of oscillating between a probe up and a larger correction down.
+        val step = params.upFactor
+        val tick = Tick(elapsed, congested(meanPending, meanAck, meanSend, params),
+            overflowed = congestionDrops > dropsAtStart,
+            roomToIncrease = !congested(meanPending * step, meanAck * step, meanSend * step, params))
+        dropsAtStart = congestionDrops
         windowStart = -1
         val next = decide(state, tick, startBitrate, floor, params)
         if (next.bitrate != state.bitrate) {
@@ -138,7 +147,7 @@ class BitrateController(
                 return State(s.bitrate, congestedMs.coerceAtMost(p.downAfterMs), 0)
             }
             val congestedMs = maxOf(0L, s.congestedMs - tick.durationMs / 2)
-            val calmMs = s.calmMs + tick.durationMs
+            val calmMs = if (tick.roomToIncrease) s.calmMs + tick.durationMs else 0L
             if (calmMs >= p.upAfterMs && s.bitrate < start) {
                 return State(minOf(start, (s.bitrate * p.upFactor).toInt()), congestedMs, 0)
             }

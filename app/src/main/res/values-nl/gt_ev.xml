@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gt_ev_title">EV · laatste metingen uit de auto</string>
+    <string name="gt_ev_soc">Tractiebatterij</string>
+    <string name="gt_ev_range">Actieradius</string>
+    <string name="gt_ev_wh">Lading berekend uit de gemelde energie en capaciteit (Wh).</string>
+    <string name="gt_ev_level">Lading rechtstreeks gemeld door een volledig elektrische auto.</string>
+    <string name="gt_ev_energy">Energie · 23</string>
+    <string name="gt_ev_fuel">Peil / bereik · 6</string>
+    <string name="gt_ev_absent">Niet aangeboden</string>
+    <string name="gt_ev_waiting">Nog geen data</string>
+    <string name="gt_ev_received">Ontvangen</string>
+    <string name="gt_ev_invalid">Ongeldig</string>
+    <string name="gt_ev_partial">Onvolledig</string>
+    <string name="gt_ev_note">De tijd geeft het laatste bericht van elke sensor aan. Via deze verbinding zijn er geen bevestigde meetwaarden voor vermogen, regeneratie of verbruik.</string>
+</resources>
