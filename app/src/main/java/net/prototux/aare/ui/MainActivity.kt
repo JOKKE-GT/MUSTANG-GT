@@ -280,6 +280,7 @@ private fun Home() {
                 item { CertificateExpiryBanner() }
                 item { ProjectionModeCard(settings, state, refresh) }
                 item { StatusCard(state) }
+                item { WazeCard(refresh) }
                 item { Setup(state, refresh, { refresh++ }) { page = it } }
                 item {
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) {

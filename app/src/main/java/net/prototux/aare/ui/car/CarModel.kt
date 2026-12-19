@@ -100,6 +100,26 @@ class CarUiState {
     var nowPlaying by mutableStateOf<NowPlaying?>(null)
     /** The navigation app whose map is shown on the dashboard. */
     var activeNavAppId by mutableStateOf<String?>(null)
+    /** User opt-in lives for this projection only. Never copy it to a different navigation app. */
+    private var widgetApps by mutableStateOf<Set<String>>(emptySet())
+
+    internal fun widgetsEnabled(id: String) = id in widgetApps
+
+    internal fun toggleWidgets(id: String) {
+        widgetApps = if (widgetsEnabled(id)) widgetApps - id else widgetApps + id
+    }
+
+    /** Only the destination of a screen change can show widgets, never the outgoing layer. */
+    internal fun canOfferWidgets(id: String, surface: CarScreen): Boolean {
+        if (screen != surface || secondaryAppId != null || drivingRestricted || trip != null ||
+            phoneGuidance != null || call != null || notices.isNotEmpty() || listening ||
+            assistantAppId != null || assistantStandalonePkg != null) return false
+        return when (surface) {
+            CarScreen.Dashboard -> activeNavAppId == id
+            is CarScreen.App -> surface.appId == id
+            CarScreen.Launcher -> false
+        }
+    }
     /** The media app the dashboard's media card controls. */
     var activeMediaAppId by mutableStateOf<String?>(null)
     val notices = mutableStateListOf<CarNotice>()

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gt_waze_title">Waze · phone guidance</string>
+    <string name="gt_waze_permission">Enable notification access in Setup to receive Waze instructions. Turn on Waze notifications too.</string>
+    <string name="gt_waze_received">Waze instructions received. A route on the car screen has priority.</string>
+    <string name="gt_waze_connected">No Waze guidance notification yet. If needed, start a route on your phone before connecting, while parked.</string>
+    <string name="gt_waze_start">While parked, start a route on your phone before connecting. The dashboard can show turns from Waze notifications.</string>
+    <string name="gt_waze_open">Open Waze on phone</string>
+</resources>

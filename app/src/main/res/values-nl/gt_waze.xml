@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gt_waze_title">Waze · routeaanwijzingen van je telefoon</string>
+    <string name="gt_waze_permission">Geef Mustang toegang tot meldingen via de configuratie. Zet ook de meldingen van Waze aan.</string>
+    <string name="gt_waze_received">Waze-aanwijzingen ontvangen. Een actieve route op het autoscherm krijgt voorrang.</string>
+    <string name="gt_waze_connected">Nog geen routemelding van Waze. Start zo nodig in P een route op je telefoon vóór je verbindt.</string>
+    <string name="gt_waze_start">Start in P een route op je telefoon vóór je verbindt. Het dashboard kan afslagen uit Waze-meldingen tonen.</string>
+    <string name="gt_waze_open">Waze openen op telefoon</string>
+</resources>

@@ -37,6 +37,8 @@ class CarAudioOut(
         val granted: Boolean
     }
 
+    /** Set before start, for the media channel only. */
+    internal var levelMeter: MediaLevelMeter? = null
     @Volatile private var running = false
     private var thread: Thread? = null
     /** Length of one message's audio, in ms (Android Auto's chunk size, see [chunkBytes]). */
@@ -122,6 +124,7 @@ class CarAudioOut(
                 if (got < chunk) continue
                 noteAckMode()
                 val now = clock()
+                levelMeter?.accept(buf, 10, chunk, now)
                 if (!isSilent(buf, 10, chunk)) lastSound = now
                 val ts = clockStartUs + frames * 1_000_000L / rate
                 frames += chunk / (2 * channels)

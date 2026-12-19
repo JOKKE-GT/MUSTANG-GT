@@ -60,6 +60,7 @@ import net.prototux.aare.launch.isStandaloneNavigation
 import net.prototux.aare.launch.StandalonePlaybackGuard
 import net.prototux.aare.launch.standaloneDisplay
 import net.prototux.aare.notify.PhoneGuidance
+import net.prototux.aare.notify.usePhoneGuidance
 import net.prototux.aare.car.CarData
 import net.prototux.aare.car.LivePerformance
 import net.prototux.aare.car.PERFORMANCE_FRESH_MS
@@ -429,7 +430,7 @@ class CarRuntime(
         set(v) { field = v; applyScreenSettings() }
 
     /** The car's driving signal (parked or not), before the passenger-mode setting. */
-    private var carDriving = false
+    private var carDriving by mutableStateOf(false)
 
     /** The car says it's moving (true) or parked. */
     fun carDriving(driving: Boolean) {
@@ -588,11 +589,22 @@ class CarRuntime(
         scope.launch { watchDashboardInfo() }
         startHome()
         scope.launch {
-            CarNotificationListener.guidance.collect { g ->
-                // A navigation app hosted on the car screen shows its own guidance.
-                val shown = g?.takeUnless { p -> ui.apps.any { it.kind == CarAppKind.NAVIGATION && it.packageName == p.packageName } }
-                ui.phoneGuidance = shown
-                onPhoneGuidance?.invoke(shown)
+            // Re-evaluate the current notification when the host starts or ends a route,
+            // even if the phone hasn't posted another turn yet. Only observe existing sessions.
+            val routes = snapshotFlow {
+                val native = ui.trip != null || connections.values.any {
+                    it.navigating && it.status == CarAppConnection.Status.READY
+                }
+                val hosted = ui.apps.filter { it.kind == CarAppKind.NAVIGATION }.map { it.packageName }.toSet()
+                native to hosted
+            }
+            combine(CarNotificationListener.guidance, routes) { guidance, route ->
+                guidance?.takeIf { usePhoneGuidance(it.packageName, it.packageName in route.second, route.first) }
+            }.collect { shown ->
+                if (shown != ui.phoneGuidance) {
+                    ui.phoneGuidance = shown
+                    onPhoneGuidance?.invoke(shown)
+                }
             }
         }
         scope.launch {
@@ -1191,8 +1203,8 @@ class CarRuntime(
             LocalMustangOverlayAllowed provides { id: String ->
                 // Observe existing connection state only; never start or resize a map for a widget.
                 val conn = connections[id]
-                conn != null && conn.status == CarAppConnection.Status.READY &&
-                    allowsMustangNavigationOverlay(conn.template?.javaClass)
+                !carDriving && conn != null && conn.status == CarAppConnection.Status.READY &&
+                    conn.alert == null && !conn.navigating && allowsMustangNavigationOverlay(conn.template?.javaClass)
             },
         ) {
             CarTheme(night = ui.night, theme = ui.theme) {

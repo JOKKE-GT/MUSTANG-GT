@@ -202,8 +202,8 @@ internal fun ContentArea(
                     app != null && secondary != null -> SplitPane(app, secondary, state, actions, appContent, Modifier.fillMaxSize())
                     app != null && app.isNavigation -> Box(Modifier.fillMaxSize()) {
                         appContent(app, Modifier.fillMaxSize())
-                        if (!state.drivingRestricted && LocalMustangOverlayAllowed.current(app.id)) {
-                            key(app.id) { MustangNavigationOverlay() }
+                        if (state.canOfferWidgets(app.id, screen) && LocalMustangOverlayAllowed.current(app.id)) {
+                            key(app.id) { MustangNavigationOverlay(state, app.id) }
                         }
                     }
                     app != null -> appContent(app, Modifier.fillMaxSize())
@@ -692,8 +692,8 @@ private fun NavCard(state: CarUiState, actions: CarActions, navMap: @Composable 
             Box(Modifier.fillMaxSize()) {
                 navMap(nav, Modifier.fillMaxSize())
                 // Keep native navigation controls and route instructions unobstructed while driving.
-                if (!state.drivingRestricted && LocalMustangOverlayAllowed.current(nav.id)) {
-                    key(nav.id) { MustangNavigationOverlay() }
+                if (state.canOfferWidgets(nav.id, CarScreen.Dashboard) && LocalMustangOverlayAllowed.current(nav.id)) {
+                    key(nav.id) { MustangNavigationOverlay(state, nav.id) }
                 }
             }
         } else {
@@ -989,8 +989,15 @@ internal fun NoticeOverlay(state: CarUiState, actions: CarActions, modifier: Mod
 
 /** Parked-only, opt-in overlays; native navigation keeps its full layout. */
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.MustangNavigationOverlay() {
-    var visible by remember { mutableStateOf(false) }
+private fun androidx.compose.foundation.layout.BoxScope.MustangNavigationOverlay(state: CarUiState, appId: String) {
+    // Let the 160 ms screen fade finish. Remove immediately whenever a guard above fails.
+    var ready by remember(appId, state.screen) { mutableStateOf(false) }
+    LaunchedEffect(appId, state.screen) {
+        delay(180)
+        ready = true
+    }
+    if (!ready) return
+    val visible = state.widgetsEnabled(appId)
     if (visible) {
         MustangWidget(Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 184.dp))
         MustangSpeedWidget(Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = 184.dp))
@@ -1000,7 +1007,7 @@ private fun androidx.compose.foundation.layout.BoxScope.MustangNavigationOverlay
         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.surfaceContainer)
-            .carClickable(RoundedCornerShape(8.dp), onClick = { visible = !visible })
+            .carClickable(RoundedCornerShape(8.dp), onClick = { state.toggleWidgets(appId) })
             .padding(horizontal = 16.dp, vertical = 12.dp),
         color = MaterialTheme.colorScheme.onSurface,
         style = MaterialTheme.typography.labelLarge,

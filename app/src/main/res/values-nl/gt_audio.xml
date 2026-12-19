@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gt_level_title">Mediasignaal vóór verzending</string>
+    <string name="gt_level_wait">Geen recente audiosamples</string>
+    <string name="gt_level_silence">Digitale stilte</string>
+    <string name="gt_level_db">Gemiddeld %1$d · piek %2$d dBFS</string>
+    <string name="gt_level_phone">Mediastand telefoon %1$d / %2$d</string>
+    <string name="gt_level_inactive">Verbind Mustang en speel muziek om bronnen te vergelijken.</string>
+    <string name="gt_level_mixed">De optie Volledig volume geldt niet bij deze opnamemethode.</string>
+    <string name="gt_level_full">Volledig volume gevraagd voor deze sessie. Test met laag volume in de auto.</string>
+    <string name="gt_level_variable">De mediastand van je telefoon kan het signaal verzwakken. Volledig volume staat uit voor deze sessie.</string>
+    <string name="gt_level_note">Vergelijk Spotify en Qmusic bij stilstand. Dit meet het opgevangen signaal over 0,75 s. De Ford-radio en luidsprekers worden niet gemeten.</string>
+    <string name="audio_toggle_full_volume_title">Volledig volume naar de auto</string>
+    <string name="audio_toggle_full_volume_subtitle">Zet eerst de Ford zachter. Vanaf de volgende verbinding vraagt de app vol volume en regel je het geluid in de auto. Uitgeschakeld kan het mediavolume van je telefoon meetellen. Vereist audio-opname via systeemrechten, Shizuku of root op Android 12 of hoger.</string>
+</resources>

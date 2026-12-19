@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gt_level_title">Media signal before transmission</string>
+    <string name="gt_level_wait">No recent samples</string>
+    <string name="gt_level_silence">Digital silence</string>
+    <string name="gt_level_db">Average %1$d · peak %2$d dBFS</string>
+    <string name="gt_level_phone">Phone media setting %1$d / %2$d</string>
+    <string name="gt_level_inactive">Connect Mustang and play music to compare sources.</string>
+    <string name="gt_level_mixed">The full-volume option does not apply to this capture method.</string>
+    <string name="gt_level_full">Full volume requested for this session. Keep the car volume low when testing.</string>
+    <string name="gt_level_variable">The phone media setting can reduce the signal. Full volume is off for this session.</string>
+    <string name="gt_level_note">Compare Spotify and Qmusic while parked. This measures the captured signal over 0.75 s, not the radio or speaker loudness.</string>
+</resources>

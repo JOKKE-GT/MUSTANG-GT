@@ -29,7 +29,12 @@ object CaptureStatus {
     }
 
     /** The session, while connected: the music channel's method, and the methods that failed in it (with why). */
-    data class Live(val active: CaptureMethod?, val failed: Map<CaptureMethod, String?> = emptyMap())
+    data class Live(
+        val active: CaptureMethod?,
+        val failed: Map<CaptureMethod, String?> = emptyMap(),
+        val mediaMeter: MediaLevelMeter? = null,
+        val fullVolumeRequested: Boolean = false,
+    )
 
     /** A method this phone refused at a drive: why, and when (epoch ms). */
     data class Refusal(val reason: String?, val atMs: Long)

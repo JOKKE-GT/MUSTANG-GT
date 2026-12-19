@@ -116,6 +116,7 @@ internal fun AudioSettings(settings: Settings, state: ProjectionService.State, r
     )
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         StatusCard(report)
+        MediaLevelCard(live)
         OutlinedButton(onClick = recheck, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.mustang_audio_recheck))
         }

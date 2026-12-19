@@ -1191,7 +1191,8 @@ class CarSession(
             is CaptureOrder.Plan.Capture -> plan.method
         }
         // The music channel's method is the one the car audio screen shows.
-        if (!guidance) publishCapture(active = method)
+        val meter = if (guidance) null else net.prototux.aare.audio.MediaLevelMeter()
+        if (!guidance) publishCapture(method, meter)
         val rate = cfg.samplingRate
         val ch = cfg.numberOfChannels
         val source: PcmSource = when (method) {
@@ -1232,13 +1233,18 @@ class CarSession(
                 }
             }
         }, onStarted = { main.post { captureWorks(method) } })
+        out.levelMeter = meter
         audioOuts[channel.streamType] = out.also { it.start() }
     }
 
     /** The car audio screen's view of this session (CaptureStatus.live), main thread. */
-    private fun publishCapture(active: CaptureMethod?) {
+    private fun publishCapture(active: CaptureMethod?, meter: net.prototux.aare.audio.MediaLevelMeter? = null) {
         if (closed) return
-        CaptureStatus.live.value = (CaptureStatus.live.value ?: CaptureStatus.Live(null)).copy(active = active)
+        CaptureStatus.live.value = (CaptureStatus.live.value ?: CaptureStatus.Live(null)).copy(
+            active = active, mediaMeter = meter,
+            fullVolumeRequested = active != null && active in CaptureOrder.POLICY &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && settings.carAudioFullVolume,
+        )
     }
 
     /** [method] failed for [why]: shown now, and remembered for this phone (main thread). */
