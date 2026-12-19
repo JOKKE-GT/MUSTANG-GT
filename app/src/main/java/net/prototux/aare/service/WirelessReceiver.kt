@@ -26,7 +26,8 @@ import net.prototux.aare.transport.wireless.WirelessConnector
 class WirelessReceiver : BroadcastReceiver() {
     @SuppressLint("MissingPermission")
     override fun onReceive(context: Context, intent: Intent) {
-        if (!Settings(context).wireless) return
+        val settings = Settings(context)
+        if (!canStartMustangWireless(settings.wireless, settings.projectionPaused)) return
         val device = IntentCompat.getParcelableExtra(intent, BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java) ?: return
         val label = WirelessAutoStarter.deviceLabel(device)
         when (intent.action) {

@@ -8,6 +8,7 @@ import androidx.annotation.RequiresApi
 import net.prototux.aare.DiagLog
 import net.prototux.aare.Settings
 import net.prototux.aare.service.ProjectionService
+import net.prototux.aare.service.canStartMustangWireless
 
 /**
  * Android binds this when the Bluetooth of a car associated through [CarCompanion] connects:
@@ -28,7 +29,8 @@ class CarPresenceService : CompanionDeviceService() {
     }
 
     private fun appeared(address: String?) {
-        if (address == null || !Settings(this).wireless) return
+        val settings = Settings(this)
+        if (address == null || !canStartMustangWireless(settings.wireless, settings.projectionPaused)) return
         DiagLog.add("wireless: associated car ${address.uppercase()} is in Bluetooth range, connecting")
         ProjectionService.startWireless(this, address.uppercase())
     }

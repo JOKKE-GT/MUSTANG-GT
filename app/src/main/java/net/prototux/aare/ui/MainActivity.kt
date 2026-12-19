@@ -278,9 +278,8 @@ private fun Home() {
                 item { Header() }
                 item { UpdateBanner() }
                 item { CertificateExpiryBanner() }
-                item { StatusCard(state) }
                 item { ProjectionModeCard(settings, state, refresh) }
-                item { AndroidAutoCard(refresh) }
+                item { StatusCard(state) }
                 item { Setup(state, refresh, { refresh++ }) { page = it } }
                 item {
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) {
@@ -826,33 +825,6 @@ private fun CompanionCars(settings: Settings, trustedKeys: Set<String>) {
         failure?.let { Text(stringResource(R.string.setup_companion_failed, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         if (cars.isNotEmpty()) Toggle(stringResource(R.string.setup_toggle_companion_shizuku_title), stringResource(R.string.setup_toggle_companion_shizuku_subtitle), shizukuWifi) {
             shizukuWifi = it; settings.companionWifiShizuku = it
-        }
-    }
-}
-
-/** Phone-side, explicit choice; does not change Google's package or claim a connection succeeded. */
-@Composable
-private fun ProjectionModeCard(settings: Settings, state: ProjectionService.State, refresh: Int) {
-    val ctx = LocalContext.current
-    var paused by remember(refresh) { mutableStateOf(settings.projectionPaused) }
-    Section(stringResource(R.string.mustang_projection_mode)) {
-        Text(stringResource(if (paused) R.string.mustang_projection_paused else R.string.mustang_projection_active), style = MaterialTheme.typography.bodyMedium)
-        Spacer(Modifier.height(8.dp))
-        Text(stringResource(R.string.mustang_projection_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(12.dp))
-        when {
-            state.connected || (paused && state.running) -> Text(stringResource(R.string.mustang_projection_disconnect), style = MaterialTheme.typography.bodySmall)
-            paused -> Pill(stringResource(R.string.mustang_projection_resume), null) {
-                settings.projectionPaused = false
-                paused = false
-                ProjectionService.startIdleIfEnabled(ctx)
-                ProjectionService.probeUsb(ctx)
-                ProjectionService.probeWireless(ctx)
-            }
-            else -> Pill(stringResource(R.string.mustang_projection_pause), null) {
-                settings.projectionPaused = true
-                paused = true
-            }
         }
     }
 }

@@ -134,7 +134,10 @@ class ProjectionService : Service() {
     private var wirelessProjection = false
     /** Kept in a field: SharedPreferences holds its listeners weakly. */
     private val settingsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == "projection_paused" && settings.projectionPaused) stopEverything()
+        if (key == "projection_paused" && settings.projectionPaused) {
+            wirelessJob?.cancel()
+            stopEverything()
+        }
         if (key == "wireless" && !settings.wireless) wirelessTurnedOff()
     }
     /** Reconnecting a wireless link that dropped mid-drive ([reconnectWireless]). */
@@ -259,7 +262,8 @@ class ProjectionService : Service() {
      * foreground service because Android only lets foreground apps request Wi-Fi networks.
      */
     private fun connectWireless(address: String, retryWhenNotReady: Boolean = true) {
-        if (settings.projectionPaused || session != null || wirelessJob?.isActive == true) return
+        if (!canStartMustangWireless(settings.wireless, settings.projectionPaused) ||
+            session != null || wirelessJob?.isActive == true) return
         val adapter = getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter ?: return
         val device = runCatching { adapter.getRemoteDevice(address) }.getOrNull() ?: return
         // Blocked for this car on its "Car quirks" page: never wireless, whatever else says.
@@ -386,6 +390,7 @@ class ProjectionService : Service() {
      */
     @android.annotation.SuppressLint("MissingPermission") // wrapped: without BLUETOOTH_CONNECT it isn't bonded as far as we know
     private fun reconnectWanted(address: String, linkDropped: Boolean): Boolean {
+        if (settings.projectionPaused) return false
         val bonded = runCatching {
             getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter?.getRemoteDevice(address)?.bondState ==
                 android.bluetooth.BluetoothDevice.BOND_BONDED
@@ -495,7 +500,7 @@ class ProjectionService : Service() {
      * start the flow. No-op (with a clear log) if a session is up or nothing is connected.
      */
     private fun probeConnectedWireless() {
-        if (!settings.wireless || wirelessJob?.isActive == true) { scheduleIdleStop(); return }
+        if (!canStartMustangWireless(settings.wireless, settings.projectionPaused) || wirelessJob?.isActive == true) { scheduleIdleStop(); return }
         if (session != null) { log("wireless: already connected; unplug USB first to connect wirelessly"); scheduleIdleStop(); return }
         val connector = WirelessConnector(this, DiagAapLog)
         if (connector.missingPermissions().isNotEmpty()) { scheduleIdleStop(); return }
@@ -1033,6 +1038,7 @@ class ProjectionService : Service() {
         private const val WIRELESS_RETRY_DELAY_MS = 10_000L
         /** Immediate redials after a head unit restarted its wireless setup mid-attempt, per connection. */
         private const val WIRELESS_RESTART_REDIALS = 2
+        private const val NEARBY_NOTIFICATION_ID = 2
         const val ACTION_USB = "net.prototux.aare.USB"
         const val ACTION_USB_PERMISSION = "net.prototux.aare.USB_PERMISSION"
         const val ACTION_IDLE = "net.prototux.aare.IDLE"
@@ -1090,12 +1096,19 @@ class ProjectionService : Service() {
         /** Try to connect to a car already on Bluetooth (#56): opening AARE, or enabling wireless. */
         fun probeWireless(context: Context) {
             val settings = Settings(context)
-            if (settings.projectionPaused || !settings.wireless) return
+            if (!canStartMustangWireless(settings.wireless, settings.projectionPaused)) return
             ContextCompat.startForegroundService(context, Intent(context, ProjectionService::class.java).setAction(ACTION_PROBE_WIRELESS))
         }
 
+        /** The preference listener stops the current session and blocks automatic retries. */
+        internal fun yieldToAndroidAuto(context: Context, settings: Settings) {
+            settings.projectionPaused = true
+            context.getSystemService(NotificationManager::class.java).cancel(NEARBY_NOTIFICATION_ID)
+        }
+
         fun startWireless(context: Context, address: String) {
-            if (Settings(context).projectionPaused) return
+            val settings = Settings(context)
+            if (!canStartMustangWireless(settings.wireless, settings.projectionPaused)) return
             val intent = Intent(context, ProjectionService::class.java).setAction(ACTION_WIRELESS).putExtra(EXTRA_DEVICE, address)
             try {
                 ContextCompat.startForegroundService(context, intent)
@@ -1104,7 +1117,7 @@ class ProjectionService : Service() {
                 DiagLog.add("wireless: Android didn't let AARE start in the background; tap the notification to connect")
                 ensureChannel(context)
                 val pi = PendingIntent.getForegroundService(context, 2, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-                context.getSystemService(NotificationManager::class.java).notify(2, notificationBuilder(context).setSmallIcon(R.drawable.ic_notification)
+                context.getSystemService(NotificationManager::class.java).notify(NEARBY_NOTIFICATION_ID, notificationBuilder(context).setSmallIcon(R.drawable.ic_notification)
                     .setContentTitle(context.getString(R.string.notif_car_nearby_title)).setContentText(context.getString(R.string.notif_car_nearby_text)).setContentIntent(pi).setAutoCancel(true).build())
             }
         }
