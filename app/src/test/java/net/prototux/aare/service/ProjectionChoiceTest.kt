@@ -3,6 +3,8 @@ package net.prototux.aare.service
 import aap_protobuf.service.sensorsource.message.GearOuterClass.Gear
 import net.prototux.aare.car.CarData
 import net.prototux.aare.car.PERFORMANCE_FRESH_MS
+import net.prototux.aare.car.ParkingBlock
+import net.prototux.aare.car.parkingBlock
 import net.prototux.aare.setup.ShizukuSetup.AndroidAutoState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -44,6 +46,36 @@ class ProjectionChoiceTest {
         )) assertEquals(ProjectionChoice.PARK_FIRST, choice(car))
         assertEquals(ProjectionChoice.PARK_FIRST, choice(parked, at = now + PERFORMANCE_FRESH_MS + 1))
         assertEquals(ProjectionChoice.PARK_FIRST, choice(parked, at = now - 1))
+    }
+
+    private fun blocked(car: CarData.State, reason: ParkingBlock, at: Long = now) {
+        assertEquals(reason, parkingBlock(car, at))
+        assertEquals(ProjectionChoice.PARK_FIRST, choice(car, at = at))
+    }
+
+    @Test fun missingSignalsAreDifferentFromConfirmedRestrictions() {
+        blocked(parked.copy(gear = null), ParkingBlock.GEAR_UNKNOWN)
+        blocked(parked.copy(gear = CarData.Timed(Gear.GEAR_DRIVE.number, now)), ParkingBlock.NOT_IN_PARK)
+        blocked(parked.copy(drivingStatus = null), ParkingBlock.STATUS_UNKNOWN)
+        blocked(parked.copy(drivingStatus = CarData.Timed(1, now)), ParkingBlock.RESTRICTED)
+        blocked(parked.copy(speed = null), ParkingBlock.SPEED_UNKNOWN)
+        assertEquals(ParkingBlock.DISCONNECTED, parkingBlock(empty, now))
+    }
+
+    @Test fun speedExpiryAndInvalidSamplesNeverImplyMovementOrParking() {
+        assertEquals(ProjectionChoice.USE_STOCK, choice(parked, at = now + PERFORMANCE_FRESH_MS))
+        blocked(parked, ParkingBlock.SPEED_UNKNOWN, now + PERFORMANCE_FRESH_MS + 1)
+        blocked(parked, ParkingBlock.SPEED_UNKNOWN, now - 1)
+        for (v in listOf(Float.NaN, Float.POSITIVE_INFINITY, -1f, 121f)) {
+            blocked(parked.copy(speed = CarData.Timed(CarData.Speed(v, null, null), now)), ParkingBlock.SPEED_UNKNOWN)
+        }
+    }
+
+    @Test fun motionTakesPriorityOverGearInstructions() {
+        val moving = parked.copy(speed = CarData.Timed(CarData.Speed(0.1f, null, null), now))
+        blocked(moving, ParkingBlock.MOVING)
+        blocked(moving.copy(gear = null, drivingStatus = null), ParkingBlock.MOVING)
+        blocked(moving, ParkingBlock.SPEED_UNKNOWN, now + PERFORMANCE_FRESH_MS + 1)
     }
 
     @Test fun waitForDiscoveryAndTeardown() {

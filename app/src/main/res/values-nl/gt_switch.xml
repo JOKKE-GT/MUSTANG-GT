@@ -1,0 +1,8 @@
+<resources>
+    <string name="gt_switch_moving">De auto meldt beweging. Wissel pas als je veilig geparkeerd staat.</string>
+    <string name="gt_switch_gear">Parkeer eerst veilig. Zet de auto in P zodra je stilstaat.</string>
+    <string name="gt_switch_no_gear">Geen versnellingssignaal. Sta je al geparkeerd in P? Verbreek dan eerst de verbinding op SYNC.</string>
+    <string name="gt_switch_no_status">De parkeerstatus ontbreekt. Sta je geparkeerd in P? Verbreek dan eerst de verbinding op SYNC.</string>
+    <string name="gt_switch_restricted">De auto meldt nog rijbeperkingen. Wacht tot je geparkeerd staat in P en de beperkingen wegvallen.</string>
+    <string name="gt_switch_no_speed">Geen actuele snelheidsmeting. Wacht op 0 km/u of verbreek de verbinding op SYNC als je geparkeerd staat in P.</string>
+</resources>

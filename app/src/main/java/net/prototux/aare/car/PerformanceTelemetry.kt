@@ -101,13 +101,34 @@ private fun CarData.Speed?.validMps(): Float? =
 private fun CarData.Compass?.validBearing(): Float? =
     this?.bearingDeg?.takeIf { it.isFinite() && it >= 0f && it < 360f }
 
+internal enum class ParkingBlock {
+    DISCONNECTED, MOVING, GEAR_UNKNOWN, NOT_IN_PARK, STATUS_UNKNOWN, RESTRICTED, SPEED_UNKNOWN,
+}
+
+/** Use the same evidence for the safety gate and the explanation on the phone.
+ * Gear and driving status may be event-driven. Only speed has a freshness window.
+ */
+internal fun parkingBlock(car: CarData.State, now: Long): ParkingBlock? {
+    if (!car.connected) return ParkingBlock.DISCONNECTED
+    val speed = car.speed.fresh(now).validMps()
+    val gear = car.gear?.value
+    val status = car.drivingStatus?.value
+    return when {
+        speed != null && speed > 0f -> ParkingBlock.MOVING
+        gear == null -> ParkingBlock.GEAR_UNKNOWN
+        gear != Gear.GEAR_PARK.number -> ParkingBlock.NOT_IN_PARK
+        status == null -> ParkingBlock.STATUS_UNKNOWN
+        status != 0 -> ParkingBlock.RESTRICTED
+        speed != 0f -> ParkingBlock.SPEED_UNKNOWN
+        else -> null
+    }
+}
+
 /** Use the car's restrictions even when passenger mode has lifted the usual UI restrictions. */
 internal fun performanceAccessible(car: CarData.State, preview: Boolean, restricted: Boolean, now: Long): Boolean {
     if (restricted) return false
     if (preview) return !car.connected
-    // Gear and driving status can be event-driven. Require both in this session, plus fresh zero speed.
-    return car.connected && car.drivingStatus?.value == 0 &&
-        car.gear?.value == Gear.GEAR_PARK.number && car.speed.fresh(now).validMps() == 0f
+    return parkingBlock(car, now) == null
 }
 
 /** One monitor per projected runtime. Session changes and missing samples break derivative history. */

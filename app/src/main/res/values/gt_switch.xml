@@ -1,0 +1,8 @@
+<resources>
+    <string name="gt_switch_moving">The car reports movement. Switch only after parking safely.</string>
+    <string name="gt_switch_gear">Park safely first. Select P once the car has stopped.</string>
+    <string name="gt_switch_no_gear">No gear signal. If already parked in P, disconnect on SYNC before switching.</string>
+    <string name="gt_switch_no_status">Parking status unavailable. If parked in P, disconnect on SYNC before switching.</string>
+    <string name="gt_switch_restricted">The car still reports driving restrictions. Wait until parked in P and the restrictions clear.</string>
+    <string name="gt_switch_no_speed">No current speed reading. Wait for 0 km/h or disconnect on SYNC while parked in P.</string>
+</resources>

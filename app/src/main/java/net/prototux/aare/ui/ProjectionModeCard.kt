@@ -27,6 +27,8 @@ import net.prototux.aare.R
 import net.prototux.aare.Settings
 import net.prototux.aare.car.CarData
 import net.prototux.aare.car.PERFORMANCE_FRESH_MS
+import net.prototux.aare.car.ParkingBlock
+import net.prototux.aare.car.parkingBlock
 import net.prototux.aare.service.ProjectionChoice
 import net.prototux.aare.service.ProjectionService
 import net.prototux.aare.service.projectionChoice
@@ -57,9 +59,11 @@ internal fun ProjectionModeCard(settings: Settings, state: ProjectionService.Sta
         expired = true
     }
     val displayedId = car.connectionId
-    val choice = projectionChoice(paused, state, if (expired) car.copy(speed = null) else car, stock,
+    val snapshot = if (expired) car.copy(speed = null) else car
+    val now = System.currentTimeMillis()
+    val choice = projectionChoice(paused, state, snapshot, stock,
         projection?.let { it != CarConnection.CONNECTION_TYPE_NOT_CONNECTED },
-        System.currentTimeMillis())
+        now)
     val label = when (choice) {
         ProjectionChoice.USE_MUSTANG -> R.string.mustang_projection_resume
         ProjectionChoice.USE_STOCK -> R.string.mustang_projection_pause
@@ -67,7 +71,15 @@ internal fun ProjectionModeCard(settings: Settings, state: ProjectionService.Sta
         else -> null
     }
     val hint = when (choice) {
-        ProjectionChoice.PARK_FIRST -> R.string.mustang_park_required
+        ProjectionChoice.PARK_FIRST -> when (parkingBlock(snapshot, now)) {
+            ParkingBlock.MOVING -> R.string.gt_switch_moving
+            ParkingBlock.NOT_IN_PARK -> R.string.gt_switch_gear
+            ParkingBlock.GEAR_UNKNOWN -> R.string.gt_switch_no_gear
+            ParkingBlock.STATUS_UNKNOWN -> R.string.gt_switch_no_status
+            ParkingBlock.RESTRICTED -> R.string.gt_switch_restricted
+            ParkingBlock.SPEED_UNKNOWN -> R.string.gt_switch_no_speed
+            ParkingBlock.DISCONNECTED, null -> R.string.mustang_park_required
+        }
         ProjectionChoice.WAIT_FOR_STOP -> R.string.mustang_wait
         ProjectionChoice.CHECKING -> R.string.mustang_checking
         ProjectionChoice.LEAVE_STOCK_FIRST -> R.string.mustang_leave_stock
