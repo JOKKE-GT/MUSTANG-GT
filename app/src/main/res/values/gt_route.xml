@@ -1,0 +1,8 @@
+<resources>
+    <string name="gt_route_title">Route widgets · during guidance</string>
+    <string name="gt_route_energy">Battery</string>
+    <string name="gt_route_tilt">Pitch / Roll</string>
+    <string name="gt_route_accel">Accel.</string>
+    <string name="gt_route_on">On</string>
+    <string name="gt_route_off">Off</string>
+</resources>

@@ -1,5 +1,6 @@
 package net.prototux.aare.ui.car
 
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -69,6 +70,62 @@ class MustangWidgetsTest {
         assertTrue(ui.gtShortcut() == null)
         ui.notices.clear()
         assertTrue(ui.gtShortcut() == GtShortcut.PERFORMANCE)
+    }
+
+    private fun choose(vararg tiles: RouteTile) {
+        enablePerformance()
+        ui.screen = CarScreen.App("gt")
+        tiles.forEach { ui.toggleRouteTile("nav", it) }
+        ui.screen = map
+    }
+
+    @Test fun routeTilesAreOptInAndDoNotEnableMapOverlays() {
+        choose(RouteTile.ENERGY, RouteTile.ATTITUDE, RouteTile.ACCEL)
+        assertTrue(ui.visibleTiles(false).isEmpty())
+        assertTrue(ui.visibleTiles(true) == RouteTile.entries.toSet())
+        assertFalse(ui.widgetsEnabled("nav"))
+        ui.screen = CarScreen.Dashboard
+        assertTrue(ui.visibleTiles(true).size == 3)
+        ui.activeNavAppId = "other"
+        assertTrue(ui.visibleTiles(true).isEmpty())
+        assertTrue(CarUiState().selectedTiles("nav").isEmpty())
+    }
+
+    @Test fun phoneRouteAndIndependentSwitches() {
+        choose(RouteTile.ENERGY, RouteTile.ATTITUDE, RouteTile.ENERGY)
+        ui.phoneGuidance = net.prototux.aare.notify.PhoneGuidance(
+            "route", "maps", "Maps", "100 m", "Turn", "", null, null, "Turn")
+        assertTrue(ui.visibleTiles(false) == setOf(RouteTile.ATTITUDE))
+        assertFalse(ui.canOfferWidgets("nav", map))
+        ui.phoneGuidance = null
+        assertTrue(ui.visibleTiles(false).isEmpty())
+    }
+
+    @Test fun routeTilesRespectInterruptionsAndParkGate() {
+        choose(RouteTile.ACCEL)
+        ui.call = CarCall(true, "call", 0)
+        assertTrue(ui.visibleTiles(true).isEmpty())
+        ui.call = null
+        ui.secondaryAppId = "music"
+        assertTrue(ui.visibleTiles(true).isEmpty())
+        ui.secondaryAppId = null
+        ui.drivingRestricted = true
+        assertTrue(ui.visibleTiles(true).isEmpty())
+        ui.drivingRestricted = false
+        ui.performanceAvailable = false
+        assertTrue(ui.visibleTiles(true).isEmpty())
+        ui.toggleRouteTile("nav", RouteTile.ENERGY)
+        ui.performanceAvailable = true
+        assertTrue(ui.visibleTiles(true) == setOf(RouteTile.ACCEL))
+        ui.screen = CarScreen.Launcher
+        assertTrue(ui.visibleTiles(true).isEmpty())
+    }
+
+    @Test fun compactStripLeavesRoomForMap() {
+        assertTrue(routeFits(360.dp, 650.dp))
+        assertTrue(routeFits(700.dp, 380.dp))
+        assertFalse(routeFits(280.dp, 650.dp))
+        assertFalse(routeFits(360.dp, 310.dp))
     }
 
     @Test fun hideDuringSwitchThenRestoreOnSameNavigator() {

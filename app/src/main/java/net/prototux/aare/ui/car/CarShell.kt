@@ -149,12 +149,16 @@ fun CarShell(
             if (portrait || state.railBottom) {
                 Column(Modifier.fillMaxSize()) {
                     ContentArea(state, actions, appContent, navMap, Modifier.weight(1f))
+                    RouteStrip(state, area.width, area.height - LocalCarDimens.current.railWidth)
                     Rail(state, actions, horizontal = true, area)
                 }
             } else {
                 Row(Modifier.fillMaxSize()) {
                     if (!state.railOnRight) Rail(state, actions, horizontal = false, area)
-                    ContentArea(state, actions, appContent, navMap, Modifier.weight(1f))
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        ContentArea(state, actions, appContent, navMap, Modifier.weight(1f))
+                        RouteStrip(state, area.width - LocalCarDimens.current.railWidth, area.height)
+                    }
                     if (state.railOnRight) Rail(state, actions, horizontal = false, area)
                 }
             }

@@ -111,6 +111,25 @@ class CarUiState {
         widgetApps = if (widgetsEnabled(id)) widgetApps - id else widgetApps + id
     }
 
+    // Separate from overlays: never draw a gauge on the navigator's own surface.
+    private val routeTiles = androidx.compose.runtime.mutableStateMapOf<String, Set<RouteTile>>()
+
+    internal fun selectedTiles(id: String): Set<RouteTile> = routeTiles[id].orEmpty()
+
+    internal fun toggleRouteTile(id: String, tile: RouteTile) {
+        if (gtShortcut() != GtShortcut.BACK) return
+        val old = selectedTiles(id)
+        routeTiles[id] = if (tile in old) old - tile else old + tile
+    }
+
+    internal fun visibleTiles(hostGuiding: Boolean): Set<RouteTile> {
+        if (layout != CarLayout.TASKBAR || gtShortcut() != GtShortcut.PERFORMANCE) return emptySet()
+        val id = activeNavAppId ?: return emptySet()
+        if (screen != CarScreen.Dashboard && screen != CarScreen.App(id)) return emptySet()
+        if (!hostGuiding && trip == null && phoneGuidance == null) return emptySet()
+        return selectedTiles(id)
+    }
+
     // A taskbar action occupies no map space. Route guidance hides the map widgets, but
     // need not remove a parked shortcut. The runtime checks the live car again on tap.
     internal fun gtShortcut(): GtShortcut? {

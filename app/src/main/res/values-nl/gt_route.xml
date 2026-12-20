@@ -1,0 +1,8 @@
+<resources>
+    <string name="gt_route_title">Routewidgets · bij actieve route</string>
+    <string name="gt_route_energy">Accu</string>
+    <string name="gt_route_tilt">Pitch / Roll</string>
+    <string name="gt_route_accel">Accel.</string>
+    <string name="gt_route_on">Aan</string>
+    <string name="gt_route_off">Uit</string>
+</resources>

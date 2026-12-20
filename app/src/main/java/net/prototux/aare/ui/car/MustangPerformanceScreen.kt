@@ -65,6 +65,7 @@ internal fun MustangPerformanceScreen(
     onBack: () -> Unit,
     onResetLive: () -> Unit,
     modifier: Modifier = Modifier,
+    routeSettings: @Composable () -> Unit = {},
 ) {
     val demo = LocalMustangDemo.current
     val sim = demo?.sample != null
@@ -104,6 +105,7 @@ internal fun MustangPerformanceScreen(
                 }
             }
 
+            routeSettings()
             val motion: @Composable ColumnScope.() -> Unit = {
                 PerformancePanel(R.string.mustang_g_force) {
                     GPlot(sample.longitudinalG, sample.lateralG)

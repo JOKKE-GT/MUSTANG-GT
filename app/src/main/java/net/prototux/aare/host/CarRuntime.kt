@@ -1204,6 +1204,17 @@ class CarRuntime(
         CompositionLocalProvider(
             LocalDensity provides Density(baseDensity.density, baseDensity.fontScale * ui.textScale),
             LocalCarControlScale provides ui.controlScale,
+            net.prototux.aare.ui.car.LocalRouteGuidance provides { id: String ->
+                val conn = connections[id]
+                when {
+                    carDriving || conn?.alert != null -> null
+                    conn == null -> false
+                    conn.status != CarAppConnection.Status.READY -> null
+                    ui.phoneGuidance == null && !allowsMustangNavigationOverlay(conn.template?.javaClass) -> null
+                    else -> conn.navigating
+                }
+            },
+            net.prototux.aare.ui.car.LocalRouteSample provides { performance.sample },
             LocalMustangOverlayAllowed provides { id: String ->
                 // Observe existing connection state only; never start or resize a map for a widget.
                 val conn = connections[id]
@@ -1235,6 +1246,16 @@ class CarRuntime(
                             CarAppKind.CAR_DATA -> CarDataScreen(mod)
                             CarAppKind.PERFORMANCE -> if (ui.performanceAvailable) MustangPerformanceScreen(
                                 live = performance,
+                                routeSettings = {
+                                    val navId = ui.activeNavAppId
+                                    if (navId != null && ui.layout == CarLayout.TASKBAR) {
+                                        net.prototux.aare.ui.car.RouteSettings(ui.selectedTiles(navId)) { tile ->
+                                            if (navId == ui.activeNavAppId && canOpenPerformance()) {
+                                                ui.toggleRouteTile(navId, tile)
+                                            }
+                                        }
+                                    }
+                                },
                                 onBack = ::back,
                                 onResetLive = {
                                     if (canOpenPerformance()) {
