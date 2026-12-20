@@ -1024,6 +1024,10 @@ class CarRuntime(
             while (ui.recentAppIds.size > 6) ui.recentAppIds.removeAt(ui.recentAppIds.lastIndex)
         }
 
+        override fun leavePerformance() {
+            if (ui.screen == CarScreen.App(PERFORMANCE_ID)) this@CarRuntime.back()
+        }
+
         override fun goHome() { ui.secondaryAppId = null; ui.screen = CarScreen.Dashboard }
         override fun openLauncher() { ui.secondaryAppId = null; ui.screen = CarScreen.Launcher }
         override fun assistant() { this@CarRuntime.assistant() }

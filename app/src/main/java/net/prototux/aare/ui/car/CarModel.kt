@@ -47,6 +47,8 @@ class NowPlaying(
     val updatedAtMs: Long,
 )
 
+internal enum class GtShortcut { PERFORMANCE, BACK }
+
 /** The car UI's navigation: the dashboard, the app grid, or one app full screen. */
 sealed interface CarScreen {
     data object Dashboard : CarScreen
@@ -93,7 +95,7 @@ class CarUiState {
     val apps = mutableStateListOf<CarAppEntry>()
     /** Ids of built-in apps (CarRuntime.HIDEABLE_BUILTIN_IDS) the user hid from the app grid only. */
     var launcherHidden by mutableStateOf<Set<String>>(emptySet())
-    /** Performance is offered in the app grid only, so it cannot change the navigation rail. */
+    /** Keep Performance separate from navigation apps and the list of recents. */
     internal var performanceEntry by mutableStateOf<CarAppEntry?>(null)
     val launcherApps: List<CarAppEntry> get() =
         listOfNotNull(performanceEntry.takeIf { performanceAvailable }) + apps.withoutLauncherHidden(launcherHidden)
@@ -107,6 +109,23 @@ class CarUiState {
 
     internal fun toggleWidgets(id: String) {
         widgetApps = if (widgetsEnabled(id)) widgetApps - id else widgetApps + id
+    }
+
+    // A taskbar action occupies no map space. Route guidance hides the map widgets, but
+    // need not remove a parked shortcut. The runtime checks the live car again on tap.
+    internal fun gtShortcut(): GtShortcut? {
+        val entry = performanceEntry ?: return null
+        if (!performanceAvailable || secondaryAppId != null || drivingRestricted || call != null ||
+            notices.isNotEmpty() || listening || assistantAppId != null || assistantStandalonePkg != null) return null
+        return when (val current = screen) {
+            CarScreen.Dashboard -> GtShortcut.PERFORMANCE
+            CarScreen.Launcher -> null
+            is CarScreen.App -> when {
+                current.appId == entry.id -> GtShortcut.BACK
+                app(current.appId)?.isNavigation == true -> GtShortcut.PERFORMANCE
+                else -> null
+            }
+        }
     }
 
     /** Only the destination of a screen change can show widgets, never the outgoing layer. */
@@ -231,6 +250,7 @@ data class CarCall(val ringing: Boolean, val name: String, val sinceMs: Long)
 interface CarActions {
     fun openApp(app: CarAppEntry)
     fun goHome()
+    fun leavePerformance() { goHome() }
     fun openLauncher()
     fun assistant()
     fun mediaPlayPause()

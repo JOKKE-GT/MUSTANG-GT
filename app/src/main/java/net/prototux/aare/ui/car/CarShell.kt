@@ -36,6 +36,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Close
@@ -383,6 +387,36 @@ private fun RailContent(state: CarUiState, actions: CarActions, horizontal: Bool
         phone?.takeIf { withPhone }?.let { RailApp(it, Icons.Rounded.Call, on(it), touch, iconSize, logoSize, onLongClick = beside(it)) { actions.openApp(it) } }
         settings?.takeIf { withSettings }?.let { RailApp(it, Icons.Rounded.Settings, on(it), touch, iconSize, logoSize, onLongClick = beside(it)) { actions.openApp(it) } }
     }
+    val gt = state.gtShortcut()?.takeIf {
+        if (horizontal) area.width >= outerPadding * 2 + touch * 3 + appSpacing * 2 + 40.dp
+        else area.height >= outerPadding * 2 + touch * 3 + 104.dp
+    }
+    val shortcut: @Composable () -> Unit = {
+        when (gt) {
+            GtShortcut.PERFORMANCE -> {
+                val label = stringResource(R.string.mustang_performance)
+                val origin = state.screen
+                Box(
+                    Modifier.size(touch).clip(CircleShape).background(Color(0xFF322219))
+                        .semantics { contentDescription = "GT+ · $label" }
+                        .carClickable(CircleShape, onClick = {
+                            if (state.screen == origin && state.gtShortcut() == GtShortcut.PERFORMANCE) {
+                                state.performanceEntry?.let(actions::openApp)
+                            }
+                        }),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("GT+", color = Color(0xFFFFA154), fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp, maxLines = 1)
+                }
+            }
+            GtShortcut.BACK -> RailButton(Icons.AutoMirrored.Rounded.ArrowBack,
+                stringResource(R.string.mustang_back), true, touch, iconSize) {
+                if (state.gtShortcut() == GtShortcut.BACK) actions.leavePerformance()
+            }
+            null -> Unit
+        }
+    }
     val menu: @Composable () -> Unit = {
         if (state.screen == CarScreen.Dashboard) RailButton(Icons.Rounded.Apps, stringResource(R.string.dash_menu_apps), false, touch, iconSize) { actions.openLauncher() }
         else RailButton(Icons.Rounded.Home, stringResource(R.string.dash_menu_home), false, touch, iconSize) { actions.goHome() }
@@ -402,15 +436,28 @@ private fun RailContent(state: CarUiState, actions: CarActions, horizontal: Bool
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val driverEnd: @Composable () -> Unit = { Row(horizontalArrangement = Arrangement.spacedBy(appSpacing), verticalAlignment = Alignment.CenterVertically) {
-                if (state.driverOnRight) { menu(); mic() } else { mic(); menu() }
+                if (state.driverOnRight) { shortcut(); menu(); mic() } else { mic(); menu(); shortcut() }
             } }
             // On a tight bar the weather gives up its spot first; the clock and battery stay.
             val widgets = if (tightBar) railWidgets - RailWidget.WEATHER else railWidgets
-            val status: @Composable () -> Unit = { Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                RailWidgets(widgets, state.weather.takeIf { state.weatherInBar }, phoneStatus, horizontal = true, spacing = 10.dp)
-                if (state.chrome.phoneSignal) NetworkStatusIcons(phoneStatus)
-                NotificationBell(state) { bell() }
-            } }
+            val spare = area.width - outerPadding * 2 - touch * 3 - appSpacing * 2 - 40.dp
+            val status: @Composable () -> Unit = {
+                if (gt != null && spare < 280.dp) {
+                    // Reserve the bell and the three full touch targets on a narrow phone.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (spare >= 58.dp && RailWidget.CLOCK in widgets) {
+                            Box(Modifier.width(minOf(82.dp, spare)), contentAlignment = Alignment.Center) { Clock() }
+                        }
+                        NotificationBell(state) { bell() }
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RailWidgets(widgets, state.weather.takeIf { state.weatherInBar }, phoneStatus, horizontal = true, spacing = 10.dp)
+                        if (state.chrome.phoneSignal) NetworkStatusIcons(phoneStatus)
+                        NotificationBell(state) { bell() }
+                    }
+                }
+            }
             if (state.driverOnRight) status() else driverEnd()
             Box(Modifier.weight(1f).clip(RoundedCornerShape(0.dp)), contentAlignment = Alignment.CenterStart) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(appGap)) {
@@ -420,7 +467,7 @@ private fun RailContent(state: CarUiState, actions: CarActions, horizontal: Bool
             if (state.driverOnRight) driverEnd() else status()
         }
     } else {
-        val fit = sideRailFit(area.height - 32.dp)
+        val fit = sideRailFit(area.height - 32.dp - (if (gt != null) touch + 8.dp else 0.dp))
         Column(
             Modifier.fillMaxHeight().width(railSize).background(container).padding(vertical = outerPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -441,6 +488,10 @@ private fun RailContent(state: CarUiState, actions: CarActions, horizontal: Bool
                     verticalArrangement = Arrangement.spacedBy(appGap),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) { apps(fit.recentSlots, fit.settings, fit.phone) }
+            }
+            if (gt != null) {
+                shortcut()
+                Spacer(Modifier.height(8.dp))
             }
             menu()
             Spacer(Modifier.height(8.dp))
@@ -1003,7 +1054,9 @@ private fun androidx.compose.foundation.layout.BoxScope.MustangNavigationOverlay
         MustangSpeedWidget(Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = 184.dp))
     }
     Text(
-        if (visible) "GT −" else "GT +",
+        if (state.layout == CarLayout.TASKBAR) {
+            if (visible) "Widgets −" else "Widgets +"
+        } else if (visible) "GT −" else "GT +",
         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.surfaceContainer)
