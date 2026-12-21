@@ -32,6 +32,10 @@ android {
         // The check for a newer release on GitHub (UpdateChecker): off with -Paare.updateCheck=false,
         // for stores that update the app themselves (F-Droid).
         buildConfigField("boolean", "UPDATE_CHECK", (providers.gradleProperty("aare.updateCheck").orNull != "false").toString())
+        // Use the build number displayed by Actions. Keep Android update and signing identity intact.
+        val dashboardRun = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull
+            ?.toIntOrNull()?.takeIf { it > 0 } ?: 0
+        buildConfigField("int", "DASHBOARD_RUN", dashboardRun.toString())
         // Label of the launcher icon and of the entries in Android's settings lists, so this APK can
         // be told apart from upstream AARE when both are installed.
         manifestPlaceholders["appLabel"] = "Mustang GT"

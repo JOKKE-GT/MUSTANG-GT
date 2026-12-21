@@ -92,7 +92,9 @@ internal fun ProjectionModeCard(settings: Settings, state: ProjectionService.Sta
         }
         ProjectionChoice.USE_STOCK -> R.string.mustang_projection_hint
     }
-    Section(stringResource(R.string.mustang_projection_mode)) {
+    val run = net.prototux.aare.BuildConfig.DASHBOARD_RUN
+    val title = stringResource(R.string.mustang_projection_mode)
+    Section(if (run > 0) "$title · Build #$run" else title) {
         Text(stringResource(if (paused) R.string.mustang_stock_selected else R.string.mustang_projection_active),
             style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(6.dp))

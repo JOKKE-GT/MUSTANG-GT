@@ -660,7 +660,12 @@ internal fun Dashboard(
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gutter)) {
                 layout.cards.forEachIndexed { i, card ->
                     val rank = layout.rank(i)
-                    slot(card, if (rank == 0) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth().height(112.dp), rank > 0)
+                    val stripHeight = if (card == DashCard.MEDIA) {
+                        val touch = LocalCarDimens.current.touchTarget
+                        val line = with(LocalDensity.current) { 32.sp.toDp() }
+                        compactMusicHeight(dashboardWidth, touch, line)
+                    } else 112.dp
+                    slot(card, if (rank == 0) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth().height(stripHeight), rank > 0)
                 }
             }
         } else if (maxWidth > maxHeight * 2.1f) {
@@ -857,6 +862,27 @@ fun AppIcon(app: CarAppEntry, sizeDp: Int) {
     }
 }
 
+internal enum class CompactMusicLayout { ART, TEXT, STACKED }
+
+// Three touch targets always take priority. Reserve a meaningful text column before adding art.
+internal fun compactMusicLayout(width: Dp, touch: Dp): CompactMusicLayout {
+    val free = width - touch * 3 - 32.dp
+    return when {
+        free >= 240.dp -> CompactMusicLayout.ART
+        free >= 144.dp -> CompactMusicLayout.TEXT
+        else -> CompactMusicLayout.STACKED
+    }
+}
+
+internal fun compactMusicHeight(width: Dp, touch: Dp, line: Dp): Dp =
+    if (compactMusicLayout(width, touch) == CompactMusicLayout.STACKED)
+        maxOf(112.dp, touch + line + 8.dp)
+    else maxOf(112.dp, touch + 8.dp, line * 2 + 8.dp)
+
+internal fun compactTrackLabel(title: String?, artist: String?, fallback: String): String =
+    listOfNotNull(title?.trim(), artist?.trim()).filter { it.isNotBlank() }.distinct()
+        .joinToString(" · ").ifEmpty { fallback }
+
 @Composable
 private fun MediaCard(state: CarUiState, actions: CarActions, compact: Boolean, modifier: Modifier, onToggle: (() -> Unit)? = null) {
     val np = state.nowPlaying
@@ -872,16 +898,37 @@ private fun MediaCard(state: CarUiState, actions: CarActions, compact: Boolean, 
                 Text(np.subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             } else {
-                Text(media?.label ?: stringResource(R.string.media_fallback_label), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.media_nothing_playing), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(media?.label ?: stringResource(R.string.media_fallback_label), style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.media_nothing_playing), style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         if (compact) {
-            Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Art(np, 80)
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f)) { content() }
-                MediaButtons(np, actions)
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val touch = LocalCarDimens.current.touchTarget
+                val layout = compactMusicLayout(maxWidth, touch)
+                if (layout == CompactMusicLayout.STACKED) {
+                    val fallback = media?.label ?: stringResource(R.string.media_nothing_playing)
+                    val label = compactTrackLabel(np?.title, np?.subtitle, fallback)
+                    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center) {
+                        Text(label, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            MediaButtons(np, actions)
+                        }
+                    }
+                } else {
+                    Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (layout == CompactMusicLayout.ART) {
+                            Art(np, 80)
+                            Spacer(Modifier.width(16.dp))
+                        }
+                        Column(Modifier.weight(1f)) { content() }
+                        MediaButtons(np, actions)
+                    }
+                }
             }
         } else {
             Column(Modifier.fillMaxSize().padding(24.dp)) {
