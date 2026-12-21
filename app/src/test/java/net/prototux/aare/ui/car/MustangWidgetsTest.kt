@@ -128,6 +128,43 @@ class MustangWidgetsTest {
         assertFalse(routeFits(360.dp, 310.dp))
     }
 
+    @Test fun previewShowsAllTilesOnForegroundMapWithoutGuidance() {
+        enablePerformance()
+        ui.previewRouteTiles = previewTilesFromNames(null)
+        ui.activeNavAppId = null
+        assertTrue(ui.routeNavigatorId() == "nav")
+        assertTrue(ui.visibleTiles(false) == RouteTile.entries.toSet())
+        ui.screen = CarScreen.Dashboard
+        assertTrue(ui.visibleTiles(false).isEmpty())
+        ui.activeNavAppId = "nav"
+        assertTrue(ui.visibleTiles(false).size == 3)
+    }
+
+    @Test fun previewHonoursSavedChoicesIncludingAllOff() {
+        enablePerformance()
+        ui.previewRouteTiles = previewTilesFromNames(setOf("ACCEL", "obsolete"))
+        assertTrue(ui.visibleTiles(false) == setOf(RouteTile.ACCEL))
+        ui.screen = CarScreen.App("gt")
+        ui.toggleRouteTile("preview", RouteTile.ACCEL)
+        val saved = ui.selectedTiles("preview").map { it.name }.toSet()
+        assertTrue(saved.isEmpty())
+        ui.previewRouteTiles = previewTilesFromNames(saved)
+        ui.screen = map
+        assertTrue(ui.visibleTiles(true).isEmpty())
+    }
+
+    @Test fun previewStillRespectsParkAndScreenGates() {
+        enablePerformance()
+        ui.previewRouteTiles = previewTilesFromNames(null)
+        ui.drivingRestricted = true
+        assertTrue(ui.visibleTiles(true).isEmpty())
+        ui.drivingRestricted = false
+        ui.screen = CarScreen.App("gt")
+        assertTrue(ui.visibleTiles(true).isEmpty())
+        ui.screen = CarScreen.Launcher
+        assertTrue(ui.visibleTiles(true).isEmpty())
+    }
+
     @Test fun hideDuringSwitchThenRestoreOnSameNavigator() {
         assertFalse(visible())
         ui.toggleWidgets("nav")

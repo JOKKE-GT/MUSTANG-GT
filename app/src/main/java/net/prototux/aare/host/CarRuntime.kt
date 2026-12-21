@@ -128,7 +128,9 @@ class CarRuntime(
     private val phoneScreenAllowed: Boolean = true,
 ) : HostEnvironment {
 
-    val ui = CarUiState()
+    val ui = CarUiState().apply {
+        if (!primary) previewRouteTiles = net.prototux.aare.ui.car.previewTilesFromNames(settings.previewRouteTileNames)
+    }
     private val performanceMonitor = PerformanceMonitor()
     private var performance by mutableStateOf(LivePerformance())
     private var previousPerformanceScreen: CarScreen = CarScreen.Dashboard
@@ -1208,6 +1210,7 @@ class CarRuntime(
                 val conn = connections[id]
                 when {
                     carDriving || conn?.alert != null -> null
+                    !primary -> false // Preview can show the strip even before guidance starts.
                     conn == null -> false
                     conn.status != CarAppConnection.Status.READY -> null
                     ui.phoneGuidance == null && !allowsMustangNavigationOverlay(conn.template?.javaClass) -> null
@@ -1247,11 +1250,13 @@ class CarRuntime(
                             CarAppKind.PERFORMANCE -> if (ui.performanceAvailable) MustangPerformanceScreen(
                                 live = performance,
                                 routeSettings = {
-                                    val navId = ui.activeNavAppId
+                                    val navId = if (primary) ui.activeNavAppId else "preview"
                                     if (navId != null && ui.layout == CarLayout.TASKBAR) {
-                                        net.prototux.aare.ui.car.RouteSettings(ui.selectedTiles(navId)) { tile ->
-                                            if (navId == ui.activeNavAppId && canOpenPerformance()) {
+                                        net.prototux.aare.ui.car.RouteSettings(ui.selectedTiles(navId), preview = !primary) { tile ->
+                                            if ((!primary || navId == ui.activeNavAppId) && canOpenPerformance()) {
                                                 ui.toggleRouteTile(navId, tile)
+                                                if (!primary) settings.previewRouteTileNames =
+                                                    ui.selectedTiles(navId).map { it.name }.toSet()
                                             }
                                         }
                                     }

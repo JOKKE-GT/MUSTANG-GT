@@ -114,19 +114,31 @@ class CarUiState {
     // Separate from overlays: never draw a gauge on the navigator's own surface.
     private val routeTiles = androidx.compose.runtime.mutableStateMapOf<String, Set<RouteTile>>()
 
-    internal fun selectedTiles(id: String): Set<RouteTile> = routeTiles[id].orEmpty()
+    // Null on the head unit. An empty set in preview means explicitly switched off.
+    internal var previewRouteTiles by mutableStateOf<Set<RouteTile>?>(null)
+
+    internal fun routeNavigatorId(): String? {
+        if (previewRouteTiles != null) {
+            val foreground = (screen as? CarScreen.App)?.appId
+            if (foreground != null && app(foreground)?.isNavigation == true) return foreground
+        }
+        return activeNavAppId
+    }
+
+    internal fun selectedTiles(id: String): Set<RouteTile> = previewRouteTiles ?: routeTiles[id].orEmpty()
 
     internal fun toggleRouteTile(id: String, tile: RouteTile) {
         if (gtShortcut() != GtShortcut.BACK) return
         val old = selectedTiles(id)
-        routeTiles[id] = if (tile in old) old - tile else old + tile
+        val next = if (tile in old) old - tile else old + tile
+        if (previewRouteTiles != null) previewRouteTiles = next else routeTiles[id] = next
     }
 
     internal fun visibleTiles(hostGuiding: Boolean): Set<RouteTile> {
         if (layout != CarLayout.TASKBAR || gtShortcut() != GtShortcut.PERFORMANCE) return emptySet()
-        val id = activeNavAppId ?: return emptySet()
+        val id = routeNavigatorId() ?: return emptySet()
         if (screen != CarScreen.Dashboard && screen != CarScreen.App(id)) return emptySet()
-        if (!hostGuiding && trip == null && phoneGuidance == null) return emptySet()
+        if (previewRouteTiles == null && !hostGuiding && trip == null && phoneGuidance == null) return emptySet()
         return selectedTiles(id)
     }
 

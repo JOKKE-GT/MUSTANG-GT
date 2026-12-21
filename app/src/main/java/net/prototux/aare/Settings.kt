@@ -18,6 +18,10 @@ class Settings(context: Context) {
     private val appContext = context.applicationContext
     private val prefs: SharedPreferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
+    var previewRouteTileNames: Set<String>?
+        get() = prefs.getStringSet("gt_preview_tiles", null)?.toSet()
+        set(v) = prefs.edit { putStringSet("gt_preview_tiles", v?.toSet()) }
+
     /** Serve the developer "head unit server" like Android Auto does, through adb (for DHU/openauto/headunit-revived). */
     var headUnitServer: Boolean
         get() = prefs.getBoolean("hu_server", false)

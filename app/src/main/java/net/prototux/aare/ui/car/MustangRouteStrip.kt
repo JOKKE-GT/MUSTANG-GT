@@ -35,6 +35,9 @@ internal enum class RouteTile(val title: Int) {
     ENERGY(R.string.gt_route_energy), ATTITUDE(R.string.gt_route_tilt), ACCEL(R.string.gt_route_accel)
 }
 
+internal fun previewTilesFromNames(saved: Set<String>?): Set<RouteTile> =
+    RouteTile.entries.filter { saved == null || it.name in saved }.toSet()
+
 // null means a busy or unavailable map, false allows a trip reported via phone guidance.
 internal val LocalRouteGuidance = compositionLocalOf<(String) -> Boolean?> { { null } }
 internal val LocalRouteSample = compositionLocalOf<() -> PerformanceTelemetry> { { PerformanceTelemetry() } }
@@ -43,10 +46,10 @@ private val mint = Color(0xFF66E2BC)
 private val slate = Color(0xFF171D24)
 
 @Composable
-internal fun RouteSettings(selected: Set<RouteTile>, toggle: (RouteTile) -> Unit) {
+internal fun RouteSettings(selected: Set<RouteTile>, preview: Boolean, toggle: (RouteTile) -> Unit) {
     val shape = RoundedCornerShape(10.dp)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Text(stringResource(R.string.gt_route_title), color = amber, style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(if (preview) R.string.gt_route_preview else R.string.gt_route_title), color = amber, style = MaterialTheme.typography.titleMedium)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (tile in RouteTile.entries) {
                 val on = tile in selected
@@ -69,7 +72,7 @@ internal fun routeFits(width: Dp, height: Dp) = width >= 300.dp && height >= 368
 @Composable
 internal fun RouteStrip(state: CarUiState, width: Dp, height: Dp) {
     if (!routeFits(width, height)) return
-    val id = state.activeNavAppId ?: return
+    val id = state.routeNavigatorId() ?: return
     if (state.selectedTiles(id).isEmpty()) return
     val selected = state.visibleTiles(LocalRouteGuidance.current(id) ?: return)
     if (selected.isEmpty()) return
