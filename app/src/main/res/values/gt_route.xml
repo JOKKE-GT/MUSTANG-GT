@@ -1,4 +1,5 @@
 <resources>
+    <string name="gt_route_gps">GPS</string>
     <string name="gt_route_preview">Route widgets · phone preview</string>
     <string name="gt_route_title">Route widgets · during guidance</string>
     <string name="gt_route_energy">Battery</string>

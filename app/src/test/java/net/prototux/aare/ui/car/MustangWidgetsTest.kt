@@ -82,7 +82,7 @@ class MustangWidgetsTest {
     @Test fun routeTilesAreOptInAndDoNotEnableMapOverlays() {
         choose(RouteTile.ENERGY, RouteTile.ATTITUDE, RouteTile.ACCEL)
         assertTrue(ui.visibleTiles(false).isEmpty())
-        assertTrue(ui.visibleTiles(true) == RouteTile.entries.toSet())
+        assertTrue(ui.visibleTiles(true) == RouteTile.entries.toSet() - RouteTile.GPS)
         assertFalse(ui.widgetsEnabled("nav"))
         ui.screen = CarScreen.Dashboard
         assertTrue(ui.visibleTiles(true).size == 3)
@@ -137,12 +137,12 @@ class MustangWidgetsTest {
         ui.screen = CarScreen.Dashboard
         assertTrue(ui.visibleTiles(false).isEmpty())
         ui.activeNavAppId = "nav"
-        assertTrue(ui.visibleTiles(false).size == 3)
+        assertTrue(ui.visibleTiles(false).size == 4)
     }
 
     @Test fun previewHonoursSavedChoicesIncludingAllOff() {
         enablePerformance()
-        ui.previewRouteTiles = previewTilesFromNames(setOf("ACCEL", "obsolete"))
+        ui.previewRouteTiles = previewTilesFromNames(setOf("ACCEL", "obsolete", "GPS_OFF"))
         assertTrue(ui.visibleTiles(false) == setOf(RouteTile.ACCEL))
         ui.screen = CarScreen.App("gt")
         ui.toggleRouteTile("preview", RouteTile.ACCEL)
@@ -151,6 +151,22 @@ class MustangWidgetsTest {
         ui.previewRouteTiles = previewTilesFromNames(saved)
         ui.screen = map
         assertTrue(ui.visibleTiles(true).isEmpty())
+    }
+
+    @Test fun gpsStartsEnabledAndRemembersOptOut() {
+        assertTrue(RouteTile.GPS in previewTilesFromNames(setOf("ENERGY")))
+        for (mask in 0 until 16) {
+            val selection = RouteTile.entries.filter { mask and (1 shl it.ordinal) != 0 }.toSet()
+            assertTrue(previewTilesFromNames(previewTileNames(selection)) == selection)
+        }
+    }
+
+    @Test fun gpsRejectsStaleOrUnreliableReadings() {
+        assertTrue(validGpsKmh(25f, 100, 0.3f) == 90f)
+        assertTrue(validGpsKmh(0f, 0, null) == 0f)
+        assertTrue(validGpsKmh(10f, 2501, null) == null)
+        assertTrue(validGpsKmh(10f, 1, 3f) == null)
+        assertTrue(validGpsKmh(Float.NaN, 0, null) == null)
     }
 
     @Test fun previewStillRespectsParkAndScreenGates() {

@@ -1256,7 +1256,7 @@ class CarRuntime(
                                             if ((!primary || navId == ui.activeNavAppId) && canOpenPerformance()) {
                                                 ui.toggleRouteTile(navId, tile)
                                                 if (!primary) settings.previewRouteTileNames =
-                                                    ui.selectedTiles(navId).map { it.name }.toSet()
+                                                    net.prototux.aare.ui.car.previewTileNames(ui.selectedTiles(navId))
                                             }
                                         }
                                     }

@@ -2,6 +2,12 @@ package net.prototux.aare.ui.car
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.SystemClock
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -32,11 +38,15 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 internal enum class RouteTile(val title: Int) {
-    ENERGY(R.string.gt_route_energy), ATTITUDE(R.string.gt_route_tilt), ACCEL(R.string.gt_route_accel)
+    ENERGY(R.string.gt_route_energy), ATTITUDE(R.string.gt_route_tilt), ACCEL(R.string.gt_route_accel),
+    GPS(R.string.gt_route_gps)
 }
 
 internal fun previewTilesFromNames(saved: Set<String>?): Set<RouteTile> =
-    RouteTile.entries.filter { saved == null || it.name in saved }.toSet()
+    RouteTile.entries.filter { saved == null || it.name in saved || (it == RouteTile.GPS && saved.isNotEmpty() && "GPS_OFF" !in saved) }.toSet()
+
+internal fun previewTileNames(tiles: Set<RouteTile>): Set<String> =
+    tiles.map { it.name }.toSet() + if (RouteTile.GPS in tiles || tiles.isEmpty()) emptySet() else setOf("GPS_OFF")
 
 // null means a busy or unavailable map, false allows a trip reported via phone guidance.
 internal val LocalRouteGuidance = compositionLocalOf<(String) -> Boolean?> { { null } }
@@ -52,6 +62,7 @@ internal fun RouteSettings(selected: Set<RouteTile>, preview: Boolean, toggle: (
         Text(stringResource(if (preview) R.string.gt_route_preview else R.string.gt_route_title), color = amber, style = MaterialTheme.typography.titleMedium)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (tile in RouteTile.entries) {
+                if (!preview && tile == RouteTile.GPS) continue
                 val on = tile in selected
                 Column(Modifier.weight(1f).heightIn(min = LocalCarDimens.current.touchTarget).clip(shape)
                     .background(if (on) Color(0xFF17362F) else slate)
@@ -80,8 +91,19 @@ internal fun RouteStrip(state: CarUiState, width: Dp, height: Dp) {
     val demo = LocalMustangDemo.current.takeUnless { car.connected }?.sample
     val sample = demo?.telemetry ?: if (car.connected) LocalRouteSample.current() else PerformanceTelemetry()
     Row(Modifier.fillMaxWidth().background(Color(0xFF0B0F14)), horizontalArrangement = Arrangement.End) {
-        Row(Modifier.widthIn(max = 440.dp).fillMaxWidth().height(80.dp).padding(3.dp),
+        val large = width >= 580.dp && height >= 450.dp
+        Row(Modifier.widthIn(max = if (large) 760.dp else 540.dp).fillMaxWidth()
+            .height(if (large) 112.dp else 88.dp).padding(3.dp),
             horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            if (RouteTile.GPS in selected && state.previewRouteTiles != null) {
+                val speed = if (demo != null) demo.speedKmh.toFloat() else if (!car.connected) gpsSpeed() else null
+                Tile(Modifier.weight(1f)) {
+                    Caption(if (demo != null) "DEMO" else "GPS", amber)
+                    Text(speed?.roundToInt()?.toString() ?: "—", color = Color.White,
+                        fontSize = if (large) 34.sp else 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Caption("km/h", Color.White)
+                }
+            }
             if (RouteTile.ENERGY in selected) {
                 val ev = if (car.connected) car.evReadings() else null
                 val pct = demo?.percent ?: ev?.percent
@@ -134,22 +156,62 @@ private fun MiniTilt(axis: MustangAttitude, degrees: Float?, modifier: Modifier)
     val image = painterResource(axis.image)
     Tile(modifier) {
         Caption(stringResource(axis.title), Color.White)
-        Canvas(Modifier.fillMaxWidth().height(42.dp)) {
+        Canvas(Modifier.fillMaxWidth().weight(1f)) {
             val base = attitudeImageSize(image.intrinsicSize, size)
             // Use more of the tile at small angles while keeping rotated corners inside.
             val radians = Math.toRadians(axis.rotation(angle).toDouble())
             val c = kotlin.math.abs(kotlin.math.cos(radians)).toFloat()
             val s = kotlin.math.abs(kotlin.math.sin(radians)).toFloat()
-            val scale = minOf(1.12f, size.width / (base.width * c + base.height * s),
+            val scale = minOf(1.55f, size.width / (base.width * c + base.height * s),
                 size.height / (base.width * s + base.height * c))
             val fit = base * scale
             drawLine(Color.Gray, Offset(0f, center.y), Offset(size.width, center.y), 1.dp.toPx())
             rotate(axis.rotation(angle), center) {
                 translate(center.x - fit.width / 2, center.y - fit.height / 2) {
-                    with(image) { draw(size = fit, alpha = if (dial == null) 0.32f else 1f) }
+                    with(image) { draw(size = fit, alpha = if (dial == null) 0.78f else 1f) }
                 }
             }
         }
         Caption(if (degrees != null && dial != null) String.format(Locale.getDefault(), "%.1f°", degrees) else "—", amber)
     }
+}
+
+internal fun validGpsKmh(mps: Float, ageMs: Long, errorMps: Float?): Float? =
+    if (mps.isFinite() && mps in 0f..120f && ageMs in 0L..2500L &&
+        (errorMps == null || errorMps in 0f..1.5f)) mps * 3.6f else null
+
+@Composable
+private fun gpsSpeed(): Float? {
+    val context = LocalContext.current
+    if (!LocalWindowInfo.current.isWindowFocused ||
+        context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) !=
+        android.content.pm.PackageManager.PERMISSION_GRANTED) return null
+    val manager = context.getSystemService(LocationManager::class.java) ?: return null
+    var fix by remember(manager) { mutableStateOf<Location?>(null) }
+    DisposableEffect(manager) {
+        val listener = object : LocationListener {
+            override fun onLocationChanged(location: Location) {
+                fix = location.takeIf { it.provider == LocationManager.GPS_PROVIDER && it.hasSpeed() &&
+                    !androidx.core.location.LocationCompat.isMock(it) }
+            }
+            override fun onProviderDisabled(provider: String) { fix = null }
+            override fun onProviderEnabled(provider: String) = Unit
+            @Deprecated("Legacy listener")
+            override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) = Unit
+        }
+        try {
+            manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, listener, android.os.Looper.getMainLooper())
+        } catch (_: SecurityException) { fix = null }
+          catch (_: IllegalArgumentException) { fix = null }
+        onDispose { runCatching { manager.removeUpdates(listener) } }
+    }
+    val reading = fix ?: return null
+    val age = (SystemClock.elapsedRealtimeNanos() - reading.elapsedRealtimeNanos) / 1_000_000L
+    LaunchedEffect(reading.elapsedRealtimeNanos) {
+        kotlinx.coroutines.delay((2501L - age).coerceIn(0L, 2501L))
+        if (fix === reading) fix = null
+    }
+    val error = if (android.os.Build.VERSION.SDK_INT >= 26 && reading.hasSpeedAccuracy())
+        reading.speedAccuracyMetersPerSecond else null
+    return validGpsKmh(reading.speed, age, error)
 }
