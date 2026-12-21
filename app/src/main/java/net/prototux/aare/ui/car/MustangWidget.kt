@@ -251,16 +251,17 @@ internal fun MustangWidget(modifier: Modifier = Modifier) {
 
 /** Actual vehicle speed, or an explicitly labelled preview simulation. */
 @Composable
-internal fun MustangSpeedWidget(modifier: Modifier = Modifier) {
+internal fun MustangSpeedWidget(modifier: Modifier = Modifier, previewGps: Boolean = false) {
     val car by CarData.state.collectAsState()
     val demo = LocalMustangDemo.current.takeUnless { car.connected }?.sample
-    val speed = demo?.speedKmh ?: if (car.connected) car.speed?.value?.metersPerSecond
+    val useGps = previewGps && !car.connected && demo == null
+    val speed = if (useGps) gpsSpeed()?.roundToInt() else demo?.speedKmh ?: if (car.connected) car.speed?.value?.metersPerSecond
         ?.takeIf { it.isFinite() && it >= 0f }?.let { (it * 3.6f).roundToInt() } else null
     val accelerationG = untamedAccelerationG()
     Column(modifier.width(112.dp).clip(RoundedCornerShape(12.dp))
         .background(Color(0xE61A2028)).padding(horizontal = 10.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         UntamedAccent(accelerationG, mirrored = true, modifier = Modifier.width(90.dp))
         Text(speed?.toString() ?: "—", color = Color.White, style = MaterialTheme.typography.titleLarge.copy(fontSize = 34.sp, fontWeight = FontWeight.Bold))
-        Text(if (demo != null) "DEMO km/h" else "km/h", color = if (demo != null) Color(0xFFFFB85C) else Color.White, style = MaterialTheme.typography.labelSmall)
+        Text(if (demo != null) "DEMO km/h" else if (useGps) "GPS km/h" else "km/h", color = if (demo != null) Color(0xFFFFB85C) else Color.White, style = MaterialTheme.typography.labelSmall)
     }
 }

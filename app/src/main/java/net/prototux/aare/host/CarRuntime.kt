@@ -129,6 +129,10 @@ class CarRuntime(
 ) : HostEnvironment {
 
     val ui = CarUiState().apply {
+        if (!primary) {
+            previewMapWidgets = settings.previewMapWidgets
+            savePreviewWidgets = { settings.previewMapWidgets = it }
+        }
         if (!primary) previewRouteTiles = net.prototux.aare.ui.car.previewTilesFromNames(settings.previewRouteTileNames)
     }
     private val performanceMonitor = PerformanceMonitor()
@@ -1222,7 +1226,7 @@ class CarRuntime(
                 // Observe existing connection state only; never start or resize a map for a widget.
                 val conn = connections[id]
                 !carDriving && conn != null && conn.status == CarAppConnection.Status.READY &&
-                    conn.alert == null && !conn.navigating && allowsMustangNavigationOverlay(conn.template?.javaClass)
+                    conn.alert == null && (!primary || !conn.navigating) && allowsMustangNavigationOverlay(conn.template?.javaClass)
             },
         ) {
             CarTheme(night = ui.night, theme = ui.theme) {

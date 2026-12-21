@@ -18,6 +18,10 @@ class Settings(context: Context) {
     private val appContext = context.applicationContext
     private val prefs: SharedPreferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
+    var previewMapWidgets: Boolean
+        get() = prefs.getBoolean("gt_preview_map_widgets", true)
+        set(v) = prefs.edit { putBoolean("gt_preview_map_widgets", v) }
+
     var previewRouteTileNames: Set<String>?
         get() = prefs.getStringSet("gt_preview_tiles", null)?.toSet()
         set(v) = prefs.edit { putStringSet("gt_preview_tiles", v?.toSet()) }

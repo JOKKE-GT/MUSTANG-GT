@@ -169,6 +169,27 @@ class MustangWidgetsTest {
         assertTrue(validGpsKmh(Float.NaN, 0, null) == null)
     }
 
+    @Test fun previewMapWidgetsSurviveGuidanceAndRememberTheSwitch() {
+        enablePerformance()
+        ui.previewMapWidgets = true
+        var saved: Boolean? = null
+        ui.savePreviewWidgets = { saved = it }
+        ui.phoneGuidance = net.prototux.aare.notify.PhoneGuidance(
+            "route", "maps", "Maps", "100 m", "Turn", "", null, null, "Turn")
+        assertTrue(visible())
+        ui.toggleWidgets("nav")
+        assertTrue(saved == false)
+        assertFalse(visible())
+        assertTrue(ui.canOfferWidgets("nav", map))
+        ui.toggleWidgets("nav")
+        assertTrue(saved == true)
+        ui.drivingRestricted = true
+        assertFalse(visible())
+        ui.drivingRestricted = false
+        ui.listening = true
+        assertFalse(visible())
+    }
+
     @Test fun previewStillRespectsParkAndScreenGates() {
         enablePerformance()
         ui.previewRouteTiles = previewTilesFromNames(null)

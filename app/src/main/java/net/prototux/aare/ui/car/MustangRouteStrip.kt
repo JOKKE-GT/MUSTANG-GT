@@ -181,7 +181,7 @@ internal fun validGpsKmh(mps: Float, ageMs: Long, errorMps: Float?): Float? =
         (errorMps == null || errorMps in 0f..1.5f)) mps * 3.6f else null
 
 @Composable
-private fun gpsSpeed(): Float? {
+internal fun gpsSpeed(): Float? {
     val context = LocalContext.current
     if (!LocalWindowInfo.current.isWindowFocused ||
         context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) !=

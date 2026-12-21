@@ -105,9 +105,17 @@ class CarUiState {
     /** User opt-in lives for this projection only. Never copy it to a different navigation app. */
     private var widgetApps by mutableStateOf<Set<String>>(emptySet())
 
-    internal fun widgetsEnabled(id: String) = id in widgetApps
+    internal var previewMapWidgets by mutableStateOf<Boolean?>(null)
+    internal var savePreviewWidgets: (Boolean) -> Unit = {}
+
+    internal fun widgetsEnabled(id: String) = previewMapWidgets ?: (id in widgetApps)
 
     internal fun toggleWidgets(id: String) {
+        previewMapWidgets?.let {
+            previewMapWidgets = !it
+            savePreviewWidgets(!it)
+            return
+        }
         widgetApps = if (widgetsEnabled(id)) widgetApps - id else widgetApps + id
     }
 
@@ -161,8 +169,8 @@ class CarUiState {
 
     /** Only the destination of a screen change can show widgets, never the outgoing layer. */
     internal fun canOfferWidgets(id: String, surface: CarScreen): Boolean {
-        if (screen != surface || secondaryAppId != null || drivingRestricted || trip != null ||
-            phoneGuidance != null || call != null || notices.isNotEmpty() || listening ||
+        if (screen != surface || secondaryAppId != null || drivingRestricted ||
+            (previewMapWidgets == null && (trip != null || phoneGuidance != null)) || call != null || notices.isNotEmpty() || listening ||
             assistantAppId != null || assistantStandalonePkg != null) return false
         return when (surface) {
             CarScreen.Dashboard -> activeNavAppId == id

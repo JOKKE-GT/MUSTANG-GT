@@ -1100,6 +1100,39 @@ private fun androidx.compose.foundation.layout.BoxScope.MustangNavigationOverlay
     }
     if (!ready) return
     val visible = state.widgetsEnabled(appId)
+    if (state.previewMapWidgets != null) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val compact = maxWidth < 540.dp || maxHeight < 560.dp
+            val top = when {
+                maxHeight < 400.dp -> 100.dp
+                maxHeight < 560.dp -> 155.dp
+                else -> 228.dp
+            }
+            val scale = minOf(if (compact) 0.72f else 1f,
+                maxWidth.value / 450f, (maxHeight - top - 74.dp).value / 230f)
+            if (scale >= 0.55f) {
+                val density = LocalDensity.current
+                Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = if (compact) 12.dp else 42.dp, top = top),
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    CompositionLocalProvider(LocalDensity provides androidx.compose.ui.unit.Density(
+                        density.density * scale, density.fontScale.coerceAtMost(1.1f))) {
+                        if (visible) MustangWidget() else Spacer(Modifier.width(1.dp))
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (visible) MustangSpeedWidget(previewGps = true)
+                            Text(if (visible) "Widgets −" else "Widgets +",
+                                modifier = Modifier.padding(top = 5.dp).clip(RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                                    .carClickable(RoundedCornerShape(8.dp), onClick = { state.toggleWidgets(appId) })
+                                    .padding(horizontal = 10.dp, vertical = 14.dp),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
     if (visible) {
         MustangWidget(Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 184.dp))
         MustangSpeedWidget(Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = 184.dp))
