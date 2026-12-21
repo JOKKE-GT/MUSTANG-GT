@@ -139,6 +139,7 @@ object SettingsBackup {
      * each new setting gets a decision about the backup.
      */
     val NOT_BACKED_UP: Set<String> = setOf(
+        "gt_preview_tiles", // phone preview only, independent of the vehicle's dashboard settings
         "projection_paused", // local handover state; importing must never change the active projection choice
         "defaults_settled", // whether this install's defaults were set up
         "instance_id", // this install's identity
