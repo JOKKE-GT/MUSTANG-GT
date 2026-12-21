@@ -134,8 +134,15 @@ private fun MiniTilt(axis: MustangAttitude, degrees: Float?, modifier: Modifier)
     val image = painterResource(axis.image)
     Tile(modifier) {
         Caption(stringResource(axis.title), Color.White)
-        Canvas(Modifier.fillMaxWidth().height(38.dp)) {
-            val fit = attitudeImageSize(image.intrinsicSize, size)
+        Canvas(Modifier.fillMaxWidth().height(42.dp)) {
+            val base = attitudeImageSize(image.intrinsicSize, size)
+            // Use more of the tile at small angles while keeping rotated corners inside.
+            val radians = Math.toRadians(axis.rotation(angle).toDouble())
+            val c = kotlin.math.abs(kotlin.math.cos(radians)).toFloat()
+            val s = kotlin.math.abs(kotlin.math.sin(radians)).toFloat()
+            val scale = minOf(1.12f, size.width / (base.width * c + base.height * s),
+                size.height / (base.width * s + base.height * c))
+            val fit = base * scale
             drawLine(Color.Gray, Offset(0f, center.y), Offset(size.width, center.y), 1.dp.toPx())
             rotate(axis.rotation(angle), center) {
                 translate(center.x - fit.width / 2, center.y - fit.height / 2) {
