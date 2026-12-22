@@ -17,34 +17,55 @@ import net.prototux.aare.R
 import net.prototux.aare.car.CarData
 import net.prototux.aare.notify.CarNotificationListener
 import net.prototux.aare.notify.WAZE_PACKAGE
+import net.prototux.aare.notify.MAPS_PACKAGE
+import net.prototux.aare.notify.phoneRouteUrl
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.OutlinedTextField
+import android.content.Intent
+import android.net.Uri
 import net.prototux.aare.service.ProjectionService
 
 /** Optional phone fallback. Never launch an Activity over an active projection. */
 @Composable
 internal fun WazeCard(refresh: Int) {
     val context = LocalContext.current
-    val launch = remember(context, refresh) {
-        runCatching { context.packageManager.getLaunchIntentForPackage(WAZE_PACKAGE) }.getOrNull()
-    } ?: return
+    val apps = remember(context, refresh) {
+        listOf(WAZE_PACKAGE, MAPS_PACKAGE).mapNotNull { pkg ->
+            context.packageManager.getLaunchIntentForPackage(pkg)?.let { pkg to it }
+        }
+    }
+    if (apps.isEmpty()) return
     val access = remember(context, refresh) {
         NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
     }
     val guidance by CarNotificationListener.guidance.collectAsState()
     val session by ProjectionService.state.collectAsState()
+    val car by CarData.state.collectAsState()
+    var address by remember { mutableStateOf("") }
+    val busy = session.running || session.connected || car.connected
     Section(stringResource(R.string.gt_waze_title)) {
+        val active = guidance?.takeIf { g -> apps.any { it.first == g.packageName } }
         val message = when {
             !access -> R.string.gt_waze_permission
-            guidance?.packageName == WAZE_PACKAGE -> R.string.gt_waze_received
-            session.connected -> R.string.gt_waze_connected
+            active != null -> R.string.gt_waze_received
+            busy -> R.string.gt_waze_connected
             else -> R.string.gt_waze_start
         }
-        Text(stringResource(message), style = MaterialTheme.typography.bodySmall)
-        if (!session.connected && !session.running) {
+        Text(stringResource(message, active?.appLabel.orEmpty()), style = MaterialTheme.typography.bodySmall)
+        if (!busy) {
             Spacer(Modifier.height(10.dp))
-            Pill(stringResource(R.string.gt_waze_open), null) {
-                val current = ProjectionService.state.value
-                if (!current.connected && !current.running && !CarData.state.value.connected) {
-                    context.startSafely(launch)
+            OutlinedTextField(value = address, onValueChange = { address = it.take(300) },
+                singleLine = true, label = { Text(stringResource(R.string.gt_route_address)) })
+            for ((pkg, launch) in apps) {
+                Spacer(Modifier.height(8.dp))
+                Pill(stringResource(if (pkg == WAZE_PACKAGE) R.string.gt_waze_open else R.string.gt_maps_open), null) {
+                    val current = ProjectionService.state.value
+                    if (!current.connected && !current.running && !CarData.state.value.connected) {
+                        val url = phoneRouteUrl(pkg, address)
+                        val intent = if (url == null) launch else Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(pkg)
+                        context.startSafely(intent)
+                    }
                 }
             }
         }

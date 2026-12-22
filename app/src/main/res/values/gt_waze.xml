@@ -1,9 +1,10 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="gt_waze_title">Waze · phone guidance</string>
-    <string name="gt_waze_permission">Enable notification access in Setup to receive Waze instructions. Turn on Waze notifications too.</string>
-    <string name="gt_waze_received">Waze instructions received. A route on the car screen has priority.</string>
-    <string name="gt_waze_connected">No Waze guidance notification yet. If needed, start a route on your phone before connecting, while parked.</string>
-    <string name="gt_waze_start">While parked, start a route on your phone before connecting. The dashboard can show turns from Waze notifications.</string>
-    <string name="gt_waze_open">Open Waze on phone</string>
+    <string name="gt_waze_title">Waze · Google Maps</string>
+    <string name="gt_waze_permission">Allow Mustang notification access in Setup and enable navigation notifications.</string>
+    <string name="gt_waze_received">Receiving %1$s directions. An active car route takes priority.</string>
+    <string name="gt_waze_connected">No directions yet. Start your route in Park before connecting.</string>
+    <string name="gt_waze_start">While parked, start a route on your phone and confirm the destination. The dashboard shows turns from notifications.</string>
+    <string name="gt_waze_open">Open Waze</string>
+    <string name="gt_maps_open">Open Google Maps</string>
+    <string name="gt_route_address">Destination (optional)</string>
 </resources>

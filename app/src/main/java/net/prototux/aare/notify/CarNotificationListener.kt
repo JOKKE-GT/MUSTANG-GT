@@ -131,9 +131,14 @@ class CarNotificationListener : NotificationListenerService() {
             return
         }
         if (sbn.packageName != packageName && PhoneGuidance.isGuidance(sbn)) {
-            PhoneGuidance.from(this, sbn)?.let { _guidance.value = it }
+            val current = _guidance.value
+            if (current != null && isPhoneNavigator(current.packageName) && !isPhoneNavigator(sbn.packageName)) return
+            val next = PhoneGuidance.from(this, sbn)
+            if (next != null) _guidance.value = next
+            else if (current?.key == sbn.key) refreshGuidance()
             return
         }
+        if (sbn.key == _guidance.value?.key) refreshGuidance()
         val sink = sink ?: return
         val c = parse(sbn) ?: return
         val last = c.messages.last()
@@ -197,12 +202,13 @@ class CarNotificationListener : NotificationListenerService() {
         }
     }
 
-    /** The newest guidance notification still showing, if any. */
+    /** Prefer phone navigation over background warning apps. */
     private fun refreshGuidance() {
         _guidance.value = runCatching { activeNotifications }.getOrNull().orEmpty()
             .filter { it.packageName != packageName && PhoneGuidance.isGuidance(it) }
-            .maxByOrNull { it.postTime }
-            ?.let { PhoneGuidance.from(this, it) }
+            .sortedWith(compareByDescending<StatusBarNotification> { isPhoneNavigator(it.packageName) }
+                .thenByDescending { it.postTime })
+            .firstNotNullOfOrNull { PhoneGuidance.from(this, it) }
     }
 
     /** Sends [text] through the conversation's reply action. False if it has none or it failed. */
