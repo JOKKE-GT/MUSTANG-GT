@@ -167,6 +167,14 @@ class CarUiState {
         }
     }
 
+    // Standalone maps have no CarAppConnection. Only a foreground navigation
+    // surface may take this path, never a media app or a dashboard placeholder.
+    internal fun standaloneMapReady(id: String, driving: Boolean): Boolean {
+        if (driving || screen != CarScreen.App(id) || !canOfferWidgets(id, screen)) return false
+        val entry = app(id) ?: return false
+        return entry.kind == CarAppKind.STANDALONE && entry.isNavigation
+    }
+
     /** Only the destination of a screen change can show widgets, never the outgoing layer. */
     internal fun canOfferWidgets(id: String, surface: CarScreen): Boolean {
         if (screen != surface || secondaryAppId != null || drivingRestricted ||

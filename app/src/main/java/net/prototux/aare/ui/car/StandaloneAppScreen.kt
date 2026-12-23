@@ -113,21 +113,21 @@ internal fun StandaloneAppScreen(
 
     Box(modifier.background(Color.Black)) {
         if (!driving) {
-            LaunchedAppSurface(launcher, packageName, runtime.densityDpi, Modifier.fillMaxSize(),
-                start = { surface, w, h -> launcher.keyboardInCar(!runtime.ui.drivingRestricted); launcher.start(surface, w, h, runtime.densityDpi, packageName, runtime.settings.standaloneKeepScreenAwake) },
-                onStarted = { started = it },
-                // Back from a drive: the app kept running on its display, so it gets the new
-                // surface rather than a restart (start() relaunches it, which would end a video, or
-                // the audio an "audio only" app kept playing through the drive).
-                resumeInstead = { started && (resumeAfterDrive || audioOnly) })
-            // A quiet reminder that this isn't an Android Auto app.
-            Text(
-                stringResource(R.string.standalone_not_native),
-                style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f),
-                textAlign = TextAlign.Center,
-                modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.35f)).padding(horizontal = 12.dp, vertical = 3.dp),
-            )
+            androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+                Text(
+                    stringResource(R.string.standalone_not_native),
+                    style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp),
+                )
+                LaunchedAppSurface(launcher, packageName, runtime.densityDpi, Modifier.fillMaxSize(),
+                    start = { surface, w, h -> launcher.keyboardInCar(!runtime.ui.drivingRestricted); launcher.start(surface, w, h, runtime.densityDpi, packageName, runtime.settings.standaloneKeepScreenAwake) },
+                    onStarted = { started = it },
+                    // Back from a drive: the app kept running on its display, so it gets the new
+                    // surface rather than a restart (start() relaunches it, which would end a video, or
+                    // the audio an "audio only" app kept playing through the drive).
+                    resumeInstead = { started && (resumeAfterDrive || audioOnly) })
+            }
             if (!started) Placeholder(stringResource(R.string.standalone_starting), loading = true)
         } else {
             if (audioOnly) Placeholder(stringResource(R.string.standalone_audio_only_driving), loading = false, icon = Icons.Rounded.Headphones)

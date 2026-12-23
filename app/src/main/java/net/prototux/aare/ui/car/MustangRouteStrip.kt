@@ -7,7 +7,9 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.os.SystemClock
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -93,7 +95,7 @@ internal fun RouteStrip(state: CarUiState, width: Dp, height: Dp) {
     Row(Modifier.fillMaxWidth().background(Color(0xFF0B0F14)), horizontalArrangement = Arrangement.End) {
         val large = width >= 580.dp && height >= 450.dp
         Row(Modifier.widthIn(max = if (large) 760.dp else 540.dp).fillMaxWidth()
-            .height(if (large) 112.dp else 88.dp).padding(3.dp),
+            .height(if (large) 116.dp else 96.dp).padding(3.dp),
             horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             if (RouteTile.GPS in selected && state.previewRouteTiles != null) {
                 val speed = if (demo != null) demo.speedKmh.toFloat() else if (!car.connected) gpsSpeed() else null
@@ -116,8 +118,8 @@ internal fun RouteStrip(state: CarUiState, width: Dp, height: Dp) {
                 }
             }
             if (RouteTile.ATTITUDE in selected) {
-                MiniTilt(MustangAttitude.PITCH, sample.pitchDeg, Modifier.weight(1f))
-                MiniTilt(MustangAttitude.ROLL, sample.rollDeg, Modifier.weight(1f))
+                MiniTilt(MustangAttitude.PITCH, sample.pitchDeg, Modifier.weight(1.18f))
+                MiniTilt(MustangAttitude.ROLL, sample.rollDeg, Modifier.weight(1.08f))
             }
             if (RouteTile.ACCEL in selected) {
                 val g = sample.longitudinalG?.takeIf { it.isFinite() }
@@ -168,7 +170,7 @@ private fun MiniTilt(axis: MustangAttitude, degrees: Float?, modifier: Modifier)
             drawLine(Color.Gray, Offset(0f, center.y), Offset(size.width, center.y), 1.dp.toPx())
             rotate(axis.rotation(angle), center) {
                 translate(center.x - fit.width / 2, center.y - fit.height / 2) {
-                    with(image) { draw(size = fit, alpha = if (dial == null) 0.78f else 1f) }
+                    with(image) { draw(size = fit, alpha = if (dial == null) 0.94f else 1f) }
                 }
             }
         }
@@ -180,10 +182,26 @@ internal fun validGpsKmh(mps: Float, ageMs: Long, errorMps: Float?): Float? =
     if (mps.isFinite() && mps in 0f..120f && ageMs in 0L..2500L &&
         (errorMps == null || errorMps in 0f..1.5f)) mps * 3.6f else null
 
+internal fun usableSpeedFix(gps: Boolean, mock: Boolean, speed: Float, ageMs: Long, error: Float?) =
+    !mock && (gps || error != null) && validGpsKmh(speed, ageMs, error) != null
+
+private fun Location.speedError(): Float? =
+    if (android.os.Build.VERSION.SDK_INT >= 26 && hasSpeedAccuracy()) speedAccuracyMetersPerSecond else null
+
 @Composable
 internal fun gpsSpeed(): Float? {
     val context = LocalContext.current
-    if (!LocalWindowInfo.current.isWindowFocused ||
+    // A standalone navigator can own input focus while the preview is still visible.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var visible by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, _ ->
+            visible = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    if (!visible ||
         context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) !=
         android.content.pm.PackageManager.PERMISSION_GRANTED) return null
     val manager = context.getSystemService(LocationManager::class.java) ?: return null
@@ -191,18 +209,26 @@ internal fun gpsSpeed(): Float? {
     DisposableEffect(manager) {
         val listener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
-                fix = location.takeIf { it.provider == LocationManager.GPS_PROVIDER && it.hasSpeed() &&
-                    !androidx.core.location.LocationCompat.isMock(it) }
+                val age = (SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / 1_000_000L
+                if (!location.hasSpeed() || !usableSpeedFix(location.provider == LocationManager.GPS_PROVIDER,
+                        androidx.core.location.LocationCompat.isMock(location), location.speed, age, location.speedError())) return
+                if (location.elapsedRealtimeNanos > (fix?.elapsedRealtimeNanos ?: -1L)) fix = location
             }
-            override fun onProviderDisabled(provider: String) { fix = null }
+            override fun onProviderDisabled(provider: String) {
+                if (fix?.provider == provider) fix = null
+            }
             override fun onProviderEnabled(provider: String) = Unit
             @Deprecated("Legacy listener")
             override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) = Unit
         }
-        try {
-            manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, listener, android.os.Looper.getMainLooper())
-        } catch (_: SecurityException) { fix = null }
-          catch (_: IllegalArgumentException) { fix = null }
+        val providers = mutableListOf(LocationManager.GPS_PROVIDER)
+        if (android.os.Build.VERSION.SDK_INT >= 31) providers.add(LocationManager.FUSED_PROVIDER)
+        for (provider in providers) {
+            try {
+                manager.requestLocationUpdates(provider, 1000L, 0f, listener, android.os.Looper.getMainLooper())
+            } catch (_: SecurityException) { continue }
+              catch (_: IllegalArgumentException) { continue }
+        }
         onDispose { runCatching { manager.removeUpdates(listener) } }
     }
     val reading = fix ?: return null
@@ -211,7 +237,5 @@ internal fun gpsSpeed(): Float? {
         kotlinx.coroutines.delay((2501L - age).coerceIn(0L, 2501L))
         if (fix === reading) fix = null
     }
-    val error = if (android.os.Build.VERSION.SDK_INT >= 26 && reading.hasSpeedAccuracy())
-        reading.speedAccuracyMetersPerSecond else null
-    return validGpsKmh(reading.speed, age, error)
+    return validGpsKmh(reading.speed, age, reading.speedError())
 }

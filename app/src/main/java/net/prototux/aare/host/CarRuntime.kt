@@ -1225,7 +1225,8 @@ class CarRuntime(
             LocalMustangOverlayAllowed provides { id: String ->
                 // Observe existing connection state only; never start or resize a map for a widget.
                 val conn = connections[id]
-                !carDriving && conn != null && conn.status == CarAppConnection.Status.READY &&
+                if (conn == null) ui.standaloneMapReady(id, carDriving)
+                else !carDriving && conn.status == CarAppConnection.Status.READY &&
                     conn.alert == null && (!primary || !conn.navigating) && allowsMustangNavigationOverlay(conn.template?.javaClass)
             },
         ) {

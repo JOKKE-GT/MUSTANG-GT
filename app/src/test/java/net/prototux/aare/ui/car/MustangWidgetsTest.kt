@@ -255,4 +255,29 @@ class MustangWidgetsTest {
         ui.notices.clear()
         assertTrue(visible())
     }
+
+    @Test fun standaloneMapNeedsParkedForegroundNavigation() {
+        ui.previewMapWidgets = true
+        ui.apps.add(CarAppEntry("nav", "com.waze", "Waze", null, CarAppKind.STANDALONE, isNavigation = true))
+        assertTrue(ui.standaloneMapReady("nav", false))
+        assertFalse(ui.standaloneMapReady("nav", true))
+        ui.drivingRestricted = true
+        assertFalse(ui.standaloneMapReady("nav", false))
+        ui.drivingRestricted = false
+        ui.screen = CarScreen.Dashboard
+        assertFalse(ui.standaloneMapReady("nav", false))
+        ui.screen = map
+        ui.apps.clear()
+        ui.apps.add(CarAppEntry("nav", "video", "Video", null, CarAppKind.STANDALONE))
+        assertFalse(ui.standaloneMapReady("nav", false))
+    }
+
+    @Test fun fusedSpeedRequiresAccuracyAndRealFreshMeasurement() {
+        assertTrue(usableSpeedFix(false, false, 19f, 50L, 0.4f))
+        assertTrue(usableSpeedFix(true, false, 0f, 10L, null))
+        assertFalse(usableSpeedFix(false, false, 19f, 50L, null))
+        assertFalse(usableSpeedFix(false, false, 19f, 50L, 2f))
+        assertFalse(usableSpeedFix(false, true, 19f, 50L, 0.4f))
+        assertFalse(usableSpeedFix(false, false, 19f, 2501L, 0.4f))
+    }
 }

@@ -444,9 +444,9 @@ private fun RailContent(state: CarUiState, actions: CarActions, horizontal: Bool
             } }
             // On a tight bar the weather gives up its spot first; the clock and battery stay.
             val widgets = if (tightBar) railWidgets - RailWidget.WEATHER else railWidgets
-            val spare = area.width - outerPadding * 2 - touch * 3 - appSpacing * 2 - 40.dp
+            val spare = area.width - outerPadding * 2 - (touch + appSpacing) * (if (gt == null) 2 else 3) - 40.dp
             val status: @Composable () -> Unit = {
-                if (gt != null && spare < 280.dp) {
+                if (spare < 280.dp || tighterBar) {
                     // Reserve the bell and the three full touch targets on a narrow phone.
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (spare >= 58.dp && RailWidget.CLOCK in widgets) {
@@ -463,8 +463,11 @@ private fun RailContent(state: CarUiState, actions: CarActions, horizontal: Bool
                 }
             }
             if (state.driverOnRight) status() else driverEnd()
-            Box(Modifier.weight(1f).clip(RoundedCornerShape(0.dp)), contentAlignment = Alignment.CenterStart) {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(appGap)) {
+            BoxWithConstraints(Modifier.weight(1f).clip(RoundedCornerShape(0.dp)), contentAlignment = Alignment.CenterStart) {
+                if (maxWidth < touch) return@BoxWithConstraints
+                val slots = ((maxWidth + appGap) / (touch + appGap)).toInt().coerceAtLeast(1)
+                val viewport = touch * slots + appGap * (slots - 1)
+                Row(Modifier.width(viewport).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(appGap)) {
                     apps(if (tightBar) 0 else 2, !tighterBar, true)
                 }
             }
