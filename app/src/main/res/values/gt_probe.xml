@@ -1,0 +1,8 @@
+<resources>
+    <string name="gt_probe_permissions">Last attempt: check app permissions for wireless projection.</string>
+    <string name="gt_probe_failed">Last attempt: Bluetooth car search failed.</string>
+    <string name="gt_probe_none">Last attempt: no compatible car found over Bluetooth. Check the phone connection to SYNC.</string>
+    <string name="gt_probe_requested">Wireless connection requested…</string>
+    <string name="gt_probe_idle">Park in P and check the Bluetooth connection to SYNC.</string>
+    <string name="gt_probe_retry">Retry wireless connection</string>
+</resources>

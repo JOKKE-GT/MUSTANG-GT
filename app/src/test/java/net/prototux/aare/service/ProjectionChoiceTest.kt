@@ -101,4 +101,14 @@ class ProjectionChoiceTest {
         assertFalse(canStartMustangWireless(wireless = false, paused = false))
         assertTrue(canStartMustangWireless(wireless = true, paused = false))
     }
+
+    @Test fun retryRequiresExplicitlyIdleProjectionAndWirelessOptIn() {
+        assertTrue(canRetryWireless(true, false, false, false, false))
+        assertFalse(canRetryWireless(true, false, false, false, null))
+        assertFalse(canRetryWireless(true, false, false, false, true))
+        assertFalse(canRetryWireless(true, true, false, false, false))
+        assertFalse(canRetryWireless(false, false, false, false, false))
+        assertFalse(canRetryWireless(true, false, true, false, false))
+        assertFalse(canRetryWireless(true, false, false, true, false))
+    }
 }

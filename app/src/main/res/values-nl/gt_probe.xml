@@ -1,0 +1,8 @@
+<resources>
+    <string name="gt_probe_permissions">Laatste poging: controleer de appmachtigingen voor draadloos verbinden.</string>
+    <string name="gt_probe_failed">Laatste poging: zoeken naar de auto via Bluetooth is mislukt.</string>
+    <string name="gt_probe_none">Laatste poging: geen geschikte auto via Bluetooth gevonden. Controleer of je telefoon met SYNC verbonden is.</string>
+    <string name="gt_probe_requested">Draadloze verbinding aangevraagd…</string>
+    <string name="gt_probe_idle">Zet de auto in P en controleer de Bluetooth-verbinding met SYNC.</string>
+    <string name="gt_probe_retry">Opnieuw draadloos verbinden</string>
+</resources>

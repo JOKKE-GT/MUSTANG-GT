@@ -32,6 +32,7 @@ import net.prototux.aare.car.parkingBlock
 import net.prototux.aare.service.ProjectionChoice
 import net.prototux.aare.service.ProjectionService
 import net.prototux.aare.service.projectionChoice
+import net.prototux.aare.service.canRetryWireless
 import net.prototux.aare.setup.ShizukuSetup
 import net.prototux.aare.setup.ShizukuSetupClient
 
@@ -99,6 +100,33 @@ internal fun ProjectionModeCard(settings: Settings, state: ProjectionService.Sta
             style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(6.dp))
         Text(stringResource(hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val failure by ProjectionService.wirelessFailure.collectAsState()
+        if (canRetryWireless(settings.wireless, paused, state.connected, car.connected,
+                projection?.let { it != CarConnection.CONNECTION_TYPE_NOT_CONNECTED })) {
+            var waiting by remember { mutableStateOf(false) }
+            LaunchedEffect(waiting) {
+                if (waiting) {
+                    delay(4000L)
+                    waiting = false
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(if (waiting) R.string.gt_probe_requested else failure ?: R.string.gt_probe_idle),
+                style = MaterialTheme.typography.bodySmall)
+            if (!waiting) {
+                Spacer(Modifier.height(8.dp))
+                Pill(stringResource(R.string.gt_probe_retry), null) {
+                    val live = CarData.state.value
+                    if (!waiting && live.connectionId == displayedId &&
+                        canRetryWireless(settings.wireless, settings.projectionPaused,
+                            ProjectionService.state.value.connected, live.connected,
+                            connection.value?.let { it != CarConnection.CONNECTION_TYPE_NOT_CONNECTED })) {
+                        waiting = true
+                        ProjectionService.probeWireless(context)
+                    }
+                }
+            }
+        }
         if (label != null) {
             Spacer(Modifier.height(12.dp))
             Pill(stringResource(label), null) {

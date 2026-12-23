@@ -37,3 +37,9 @@ internal fun projectionChoice(
 }
 
 internal fun canStartMustangWireless(wireless: Boolean, paused: Boolean) = wireless && !paused
+
+internal fun canRetryWireless(
+    wireless: Boolean, paused: Boolean, serviceConnected: Boolean,
+    carConnected: Boolean, otherProjection: Boolean?,
+) = canStartMustangWireless(wireless, paused) && !serviceConnected &&
+    !carConnected && otherProjection == false

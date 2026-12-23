@@ -263,6 +263,7 @@ class ProjectionService : Service() {
      * foreground service because Android only lets foreground apps request Wi-Fi networks.
      */
     private fun connectWireless(address: String, retryWhenNotReady: Boolean = true) {
+        probeFailure.value = null
         if (!canStartMustangWireless(settings.wireless, settings.projectionPaused) ||
             session != null || wirelessJob?.isActive == true) return
         val adapter = getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter ?: return
@@ -504,9 +505,20 @@ class ProjectionService : Service() {
         if (!canStartMustangWireless(settings.wireless, settings.projectionPaused) || wirelessJob?.isActive == true) { scheduleIdleStop(); return }
         if (session != null) { log("wireless: already connected; unplug USB first to connect wirelessly"); scheduleIdleStop(); return }
         val connector = WirelessConnector(this, DiagAapLog)
-        if (connector.missingPermissions().isNotEmpty()) { scheduleIdleStop(); return }
-        val device = runCatching { connector.findConnectedHeadUnits() }.getOrDefault(emptyList()).firstOrNull()
+        if (connector.missingPermissions().isNotEmpty()) {
+            probeFailure.value = R.string.gt_probe_permissions
+            scheduleIdleStop()
+            return
+        }
+        val device = try {
+            connector.findConnectedHeadUnits().firstOrNull()
+        } catch (e: Exception) {
+            probeFailure.value = R.string.gt_probe_failed
+            scheduleIdleStop()
+            return
+        }
         if (device == null) {
+            probeFailure.value = R.string.gt_probe_none
             log("wireless: no Android Auto car connected over Bluetooth to probe")
             scheduleIdleStop()
             return
@@ -658,6 +670,7 @@ class ProjectionService : Service() {
         val s = CarSession(this, transport, cert.identity, settings, media, { projection }, wireless, peerKey, trustOnFirstUse, sessionListener, mirror,
             echoHeadUnitVersion = wirelessHandshake == WirelessHandshake.ADAPTER)
         session = s
+        probeFailure.value = null
         _state.update { it.copy(connected = true, transport = transport.name, certificate = cert.name, lastError = null,
             videoProfile = s.videoProfile) }
         s.start()
@@ -1053,6 +1066,9 @@ class ProjectionService : Service() {
         const val EXTRA_RESULT_CODE = "code"
         const val EXTRA_RESULT_DATA = "data"
 
+        // Keep the last discovery failure visible after idle service shutdown.
+        private val probeFailure = MutableStateFlow<Int?>(null)
+        internal val wirelessFailure: StateFlow<Int?> = probeFailure
         private val _state = MutableStateFlow(State())
         val state: StateFlow<State> = _state
 
@@ -1104,6 +1120,7 @@ class ProjectionService : Service() {
 
         /** The preference listener stops the current session and blocks automatic retries. */
         internal fun yieldToAndroidAuto(context: Context, settings: Settings) {
+            probeFailure.value = null
             settings.projectionPaused = true
             context.getSystemService(NotificationManager::class.java).cancel(NEARBY_NOTIFICATION_ID)
         }
