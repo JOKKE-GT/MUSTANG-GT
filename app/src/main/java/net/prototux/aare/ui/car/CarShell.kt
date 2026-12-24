@@ -180,6 +180,16 @@ internal fun ContentArea(
     launcherHome: Boolean = false,
 ) {
     val gutter = LocalCarDimens.current.gutter
+    var welcome by remember(state) { mutableStateOf(true) }
+    val navigation = state.activeNavAppId?.let { LocalRouteGuidance.current(it) } == true
+    val canWelcome = !launcherHome && state.screen == CarScreen.Dashboard &&
+        !state.drivingRestricted && state.call == null && state.phoneGuidance == null && !navigation
+    LaunchedEffect(canWelcome, welcome) {
+        if (welcome) {
+            if (canWelcome) delay(15000L)
+            welcome = false
+        }
+    }
     // Give rotary / D-pad head units a starting point: focus lands on the first focusable of each
     // screen when it opens, so the highlight is visible without a touch. Harmless on touch units.
     // Asked again on an input mode change: in touch mode the request fails, so the first knob
@@ -200,7 +210,13 @@ internal fun ContentArea(
         when (screen) {
             CarScreen.Dashboard -> if (launcherHome) Launcher(state, actions, Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize()) {
                 Wallpaper(state, Modifier.fillMaxSize())
-                Dashboard(state, actions, navMap, Modifier.fillMaxSize().padding(gutter))
+                if (welcome && canWelcome) {
+                    Box(Modifier.fillMaxSize().padding(gutter)) {
+                        GrandTouringWelcome(state, actions) { welcome = false }
+                    }
+                } else {
+                    Dashboard(state, actions, navMap, Modifier.fillMaxSize().padding(gutter))
+                }
             }
             CarScreen.Launcher -> Launcher(state, actions, Modifier.fillMaxSize())
             is CarScreen.App -> {
@@ -1152,4 +1168,57 @@ private fun androidx.compose.foundation.layout.BoxScope.MustangNavigationOverlay
         color = MaterialTheme.colorScheme.onSurface,
         style = MaterialTheme.typography.labelLarge,
     )
+}
+
+// Keep the system rail, call overlays and voice assistant outside this card.
+@Composable
+private fun GrandTouringWelcome(state: CarUiState, actions: CarActions, dismiss: () -> Unit) {
+    val shape = RoundedCornerShape(24.dp)
+    val red = Color(0xFFFF3955)
+    val white = Color(0xFFF7F8FC)
+    val waze = state.apps.firstOrNull { it.packageName == "com.waze" && it.isNavigation }
+    val music = state.apps.firstOrNull { it.packageName == "com.spotify.music" && it.kind == CarAppKind.MEDIA }
+    val tile: @Composable (String, Modifier, Boolean, () -> Unit) -> Unit = { label, mod, main, tap ->
+        Box(mod.clip(shape).background(if (main) Color(0xFFB91434) else Color(0xFF242D3B))
+            .carClickable(shape, onClick = tap), contentAlignment = Alignment.Center) {
+            Text(label, color = white, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().clip(shape).background(Color(0xCB080D16))
+        .border(1.dp, red, shape).padding(16.dp)) {
+        val tall = maxHeight >= 360.dp
+        val showShortcuts = maxHeight >= 210.dp && (waze != null || music != null)
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly,
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            if (maxHeight >= 130.dp) {
+                Text("///   MACH-E   GT", color = red, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            }
+            if (tall) {
+                val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+                val greeting = when (hour) {
+                    in 5..11 -> "Goeiemorgen"
+                    in 12..17 -> "Goeiemiddag"
+                    else -> "Goeieavond"
+                }
+                Text("$greeting, Jokke", color = white, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Clock()
+            }
+            if (maxHeight >= 540.dp && maxWidth >= 280.dp) {
+                state.weather?.let { weather ->
+                    Card(Modifier.fillMaxWidth().height(132.dp)) { WeatherCard(weather) }
+                }
+            }
+            tile("DASHBOARD   ›", Modifier.fillMaxWidth().height(64.dp), true, dismiss)
+            if (showShortcuts) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    waze?.let { app ->
+                        tile("Waze", Modifier.weight(1f).height(56.dp), false) { dismiss(); actions.openApp(app) }
+                    }
+                    music?.let { app ->
+                        tile("Spotify", Modifier.weight(1f).height(56.dp), false) { dismiss(); actions.openApp(app) }
+                    }
+                }
+            }
+        }
+    }
 }
