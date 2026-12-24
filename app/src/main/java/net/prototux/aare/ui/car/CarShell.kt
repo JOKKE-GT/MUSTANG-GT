@@ -1204,6 +1204,7 @@ private fun GrandTouringWelcome(state: CarUiState, actions: CarActions, dismiss:
         val tall = maxHeight >= 420.dp
         val wide = maxWidth >= 350.dp
         val compact = maxHeight < 275.dp
+        val showVehicleInfo = tall || (compact && maxHeight >= 158.dp)
         val showWeather = maxHeight >= 580.dp && wide
         Image(androidx.compose.ui.res.painterResource(net.prototux.aare.R.drawable.mustang_gt_widget_photo),
             contentDescription = null, modifier = Modifier.fillMaxSize().background(Color(0xFF07121F)),
@@ -1238,7 +1239,7 @@ private fun GrandTouringWelcome(state: CarUiState, actions: CarActions, dismiss:
                     }
                 }
             }
-            if (tall || (compact && maxHeight >= 158.dp)) {
+            if (showVehicleInfo) {
                 Column(Modifier.align(Alignment.End).then(panel).padding(horizontal = 18.dp, vertical = 10.dp)) {
                     Text("///   MACH-E   GT", color = red, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     val km = ev.rangeKm?.takeIf { car.connected }?.let { "$it km" } ?: "— km"
