@@ -1,5 +1,7 @@
 package net.prototux.aare.ui.car
 
+import net.prototux.aare.car.evReadings
+import kotlin.math.roundToInt
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -180,15 +182,15 @@ internal fun ContentArea(
     launcherHome: Boolean = false,
 ) {
     val gutter = LocalCarDimens.current.gutter
-    var welcome by remember(state) { mutableStateOf(true) }
-    val navigation = state.activeNavAppId?.let { LocalRouteGuidance.current(it) } == true
-    val canWelcome = !launcherHome && state.screen == CarScreen.Dashboard &&
+    val session by net.prototux.aare.car.CarData.state.collectAsState()
+    var welcome by remember(state, session.connectionId) { mutableStateOf(true) }
+    val guidanceFor = LocalRouteGuidance.current
+    val navigation = state.activeNavAppId?.let { guidanceFor(it) } == true
+    val stopped = kotlin.math.abs(session.speed?.value?.metersPerSecond ?: 0f) < 0.5f
+    val canWelcome = !launcherHome && state.screen == CarScreen.Dashboard && stopped &&
         !state.drivingRestricted && state.call == null && state.phoneGuidance == null && !navigation
-    LaunchedEffect(canWelcome, welcome) {
-        if (welcome) {
-            if (canWelcome) delay(15000L)
-            welcome = false
-        }
+    LaunchedEffect(canWelcome, session.connectionId) {
+        if (!canWelcome) welcome = false
     }
     // Give rotary / D-pad head units a starting point: focus lands on the first focusable of each
     // screen when it opens, so the highlight is visible without a touch. Harmless on touch units.
@@ -1170,54 +1172,86 @@ private fun androidx.compose.foundation.layout.BoxScope.MustangNavigationOverlay
     )
 }
 
-// Keep the system rail, call overlays and voice assistant outside this card.
+// SYNC home card. The normal shell still owns calls, notifications and the rail.
 @Composable
 private fun GrandTouringWelcome(state: CarUiState, actions: CarActions, dismiss: () -> Unit) {
-    val shape = RoundedCornerShape(24.dp)
-    val red = Color(0xFFFF3955)
-    val white = Color(0xFFF7F8FC)
+    val car by net.prototux.aare.car.CarData.state.collectAsState()
+    val ev = remember(car.connected, car.connectionId, car.energyModel, car.fuel, car.advertised, car.reportedElectricOnly) {
+        car.evReadings()
+    }
+    val phone = rememberPhoneStatus()?.battery
+    val white = Color(0xFFF6F8FD)
+    val red = Color(0xFFFF3855)
+    val muted = Color(0xFFD4DDEB)
+    val radius = RoundedCornerShape(22.dp)
+    val panel = Modifier.clip(radius).background(Color(0xD908101E)).border(1.dp, red, radius)
     val waze = state.apps.firstOrNull { it.packageName == "com.waze" && it.isNavigation }
     val music = state.apps.firstOrNull { it.packageName == "com.spotify.music" && it.kind == CarAppKind.MEDIA }
-    val tile: @Composable (String, Modifier, Boolean, () -> Unit) -> Unit = { label, mod, main, tap ->
-        Box(mod.clip(shape).background(if (main) Color(0xFFB91434) else Color(0xFF242D3B))
-            .carClickable(shape, onClick = tap), contentAlignment = Alignment.Center) {
-            Text(label, color = white, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(60000L - now % 60000L + 50L)
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().clip(shape).background(Color(0xCB080D16))
-        .border(1.dp, red, shape).padding(16.dp)) {
-        val tall = maxHeight >= 360.dp
-        val showShortcuts = maxHeight >= 210.dp && (waze != null || music != null)
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceEvenly,
-            horizontalAlignment = Alignment.CenterHorizontally) {
-            if (maxHeight >= 130.dp) {
-                Text("///   MACH-E   GT", color = red, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            }
-            if (tall) {
-                val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-                val greeting = when (hour) {
-                    in 5..11 -> "Goeiemorgen"
-                    in 12..17 -> "Goeiemiddag"
-                    else -> "Goeieavond"
-                }
-                Text("$greeting, Jokke", color = white, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                Clock()
-            }
-            if (maxHeight >= 540.dp && maxWidth >= 280.dp) {
-                state.weather?.let { weather ->
-                    Card(Modifier.fillMaxWidth().height(132.dp)) { WeatherCard(weather) }
-                }
-            }
-            tile("DASHBOARD   ›", Modifier.fillMaxWidth().height(64.dp), true, dismiss)
-            if (showShortcuts) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    waze?.let { app ->
-                        tile("Waze", Modifier.weight(1f).height(56.dp), false) { dismiss(); actions.openApp(app) }
+    val key: @Composable (String, Modifier, Boolean, () -> Unit) -> Unit = { label, mod, main, tap ->
+        Box(mod.clip(radius).background(if (main) Color(0xFFBD1631) else Color(0xED111923))
+            .border(1.dp, red, radius).carClickable(radius, onClick = tap), contentAlignment = Alignment.Center) {
+            Text(label, color = white, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().clip(radius)) {
+        val tall = maxHeight >= 420.dp
+        val wide = maxWidth >= 350.dp
+        val compact = maxHeight < 275.dp
+        val showWeather = maxHeight >= 580.dp && wide
+        Image(androidx.compose.ui.res.painterResource(net.prototux.aare.R.drawable.mustang_gt_widget_photo),
+            contentDescription = null, modifier = Modifier.fillMaxSize().background(Color(0xFF07121F)),
+            contentScale = ContentScale.Fit)
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+            if (!compact) {
+                Column(Modifier.fillMaxWidth().then(panel).padding(12.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceEvenly) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(android.text.format.DateFormat.format("HH:mm", now).toString(),
+                                color = white, fontSize = if (tall) 36.sp else 24.sp, fontWeight = FontWeight.Bold)
+                            Text(android.text.format.DateFormat.format("EEE d MMM", now).toString(), color = muted, fontSize = 15.sp)
+                            state.weather?.let { Text("${it.temperature}${it.unit}", color = red, fontSize = 16.sp) }
+                        }
+                        Box(Modifier.size(if (tall) 110.dp else 82.dp), contentAlignment = Alignment.Center) {
+                            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                                val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 5.dp.toPx())
+                                repeat(40) { i ->
+                                    drawArc(if (i * 100 < (phone ?: 0) * 40) red else Color(0xFF393F49),
+                                        135f + i * 6.75f, 5.4f, false, style = stroke)
+                                }
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(phone?.let { "$it%" } ?: "—", color = white, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                                Text("TELEFOON", color = muted, fontSize = 10.sp)
+                            }
+                        }
                     }
-                    music?.let { app ->
-                        tile("Spotify", Modifier.weight(1f).height(56.dp), false) { dismiss(); actions.openApp(app) }
+                    if (showWeather) state.weather?.let { weather ->
+                        Card(Modifier.fillMaxWidth().height(116.dp)) { WeatherCard(weather) }
                     }
                 }
+            }
+            if (tall || (compact && maxHeight >= 158.dp)) {
+                Column(Modifier.align(Alignment.End).then(panel).padding(horizontal = 18.dp, vertical = 10.dp)) {
+                    Text("///   MACH-E   GT", color = red, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    val km = ev.rangeKm?.takeIf { car.connected }?.let { "$it km" } ?: "— km"
+                    val charge = ev.percent?.takeIf { car.connected }?.let { "${it.roundToInt()}%" } ?: "— %"
+                    Text("$km   ·   $charge", color = white, fontWeight = FontWeight.Bold, fontSize = 21.sp)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (wide) {
+                    waze?.let { app -> key("Waze", Modifier.weight(1f).height(60.dp), false) { dismiss(); actions.openApp(app) } }
+                    music?.let { app -> key("Spotify", Modifier.weight(1f).height(60.dp), false) { dismiss(); actions.openApp(app) } }
+                }
+                key("DASH  ›", Modifier.weight(1.3f).height(60.dp), true, dismiss)
             }
         }
     }
