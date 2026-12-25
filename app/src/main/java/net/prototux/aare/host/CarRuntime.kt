@@ -1028,7 +1028,9 @@ class CarRuntime(
             CarAppKind.MEDIA -> {
                 ui.activeMediaAppId = app.id
                 settings.lastMediaApp = app.packageName
-                media.apps.value.firstOrNull { it.packageName == app.packageName }?.let { media.select(it) }
+                if (app.packageName != "com.spotify.music" || ui.nowPlaying?.appId != app.id) {
+                    media.apps.value.firstOrNull { it.packageName == app.packageName }?.let { media.select(it) }
+                }
             }
             CarAppKind.NAVIGATION -> {
                 ui.activeNavAppId = app.id
@@ -1270,7 +1272,10 @@ class CarRuntime(
                         when (app.kind) {
                             CarAppKind.MEDIA -> {
                                 val m = mediaApps.firstOrNull { it.packageName == app.packageName }
-                                if (m != null) MediaVideoScreen(this, m, ui.drivingRestricted, mod)
+                                if (app.packageName == "com.spotify.music" && ui.nowPlaying?.appId == app.id) {
+                                    // Playback controls use the existing media session, independent of browser access.
+                                    net.prototux.aare.ui.car.MediaCard(ui, actions, false, mod, onToggle = { actions.goHome() })
+                                } else if (m != null) MediaVideoScreen(this, m, ui.drivingRestricted, mod)
                             }
                             CarAppKind.MESSAGING -> MessagingScreen(app, ui.drivingRestricted, this, mod)
                             CarAppKind.PHONE_SCREEN -> MirrorScreen(this, ui.drivingRestricted, mod)

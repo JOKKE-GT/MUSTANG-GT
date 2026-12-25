@@ -154,6 +154,7 @@ class CarAppConnection(
     @Volatile private var mic: MicPipe? = null
     /** Counts [connect] attempts, so a timeout only ends the attempt it was started for. */
     private var connectSeq = 0
+    private var lifecycleRetry = false
 
     // ------------------------------------------------------------------ public API (main thread)
 
@@ -344,7 +345,9 @@ class CarAppConnection(
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
-            runCatching { binder.linkToDeath({ main.post { onAppDied() } }, 0) }
+            if (status != Status.CONNECTING) return
+            val generation = connectSeq
+            runCatching { binder.linkToDeath({ main.post { if (generation == connectSeq) onAppDied() } }, 0) }
             val app = ICarApp.Stub.asInterface(binder)
             carApp = app
             handshake(app)
@@ -485,6 +488,7 @@ class CarAppConnection(
     }
 
     private fun cleanup() {
+        ++connectSeq // Invalidate outstanding callbacks before rebinding.
         main.removeCallbacks(restartForSize)
         sessionSurfaceSize = null
         carApp = null
@@ -515,19 +519,20 @@ class CarAppConnection(
      * connection with an explanation.
      */
     private fun call(name: String, onSuccess: ((Any?) -> Unit)? = null, answered: java.util.concurrent.CountDownLatch? = null, block: (IOnDoneCallback) -> Unit) {
+        val generation = connectSeq
         val cb = object : IOnDoneCallback.Stub() {
         override fun getInterfaceVersion(): Int = IOnDoneCallback.VERSION
 
             override fun onSuccess(response: Bundleable?) {
                 answered?.countDown()
-                val value = runCatching { response?.get() }.getOrElse { e -> main.post { onFailure(name, e.toString()) }; return }
-                main.post { onSuccess?.invoke(value) }
+                val value = runCatching { response?.get() }.getOrElse { e -> main.post { if (generation == connectSeq) onFailure(name, e.toString()) }; return }
+                main.post { if (generation == connectSeq) onSuccess?.invoke(value) }
             }
 
             override fun onFailure(response: Bundleable) {
                 answered?.countDown()
                 val msg = runCatching { (response.get() as FailureResponse).stackTrace }.getOrDefault("unknown error")
-                main.post { onFailure(name, msg) }
+                main.post { if (generation == connectSeq) onFailure(name, msg) }
             }
         }
         try {
@@ -541,11 +546,20 @@ class CarAppConnection(
     private fun onFailure(call: String, message: String) {
         Log.w(TAG, "${info.packageName}.$call failed: ${message.lineSequence().firstOrNull()}")
         if (status == Status.CONNECTING) {
+            val retry = !lifecycleRetry && visible && info.isNavigation &&
+                "Lifecycle is not at least created" in message
             fail(when {
                 "Unknown host" in message || "not allowed" in message || "SecurityException" in message ->
                     context.getString(R.string.carapp_error_google_only, info.label)
                 else -> context.getString(R.string.carapp_error_cant_start, info.label, message.lineSequence().first().take(120))
             })
+            if (retry) {
+                lifecycleRetry = true
+                val generation = connectSeq
+                main.postDelayed({
+                    if (generation == connectSeq && visible && status == Status.FAILED) connect()
+                }, 750L)
+            }
         }
     }
 

@@ -905,7 +905,7 @@ internal fun compactTrackLabel(title: String?, artist: String?, fallback: String
         .joinToString(" · ").ifEmpty { fallback }
 
 @Composable
-private fun MediaCard(state: CarUiState, actions: CarActions, compact: Boolean, modifier: Modifier, onToggle: (() -> Unit)? = null) {
+internal fun MediaCard(state: CarUiState, actions: CarActions, compact: Boolean, modifier: Modifier, onToggle: (() -> Unit)? = null) {
     val np = state.nowPlaying
     val media = state.app(np?.appId ?: state.activeMediaAppId)
     Card(modifier, onClick = onToggle ?: { media?.let(actions::openApp) ?: actions.openLauncher() }) {
@@ -1158,6 +1158,7 @@ private fun androidx.compose.foundation.layout.BoxScope.MustangNavigationOverlay
         MustangWidget(Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 184.dp))
         MustangSpeedWidget(Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = 184.dp))
     }
+    if (state.app(appId)?.kind == CarAppKind.STANDALONE) return // Controls in the header, outside the map.
     Text(
         if (state.layout == CarLayout.TASKBAR) {
             if (visible) "Widgets −" else "Widgets +"
