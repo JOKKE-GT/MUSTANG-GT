@@ -35,7 +35,7 @@ internal fun WazeCard(refresh: Int) {
             context.packageManager.getLaunchIntentForPackage(pkg)?.let { pkg to it }
         }
     }
-    if (apps.isEmpty()) return
+
     val access = remember(context, refresh) {
         NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
     }
@@ -59,6 +59,7 @@ internal fun WazeCard(refresh: Int) {
             Spacer(Modifier.height(10.dp))
             OutlinedTextField(value = address, onValueChange = { address = it.take(300) },
                 singleLine = true, label = { Text(stringResource(R.string.gt_route_address)) })
+            net.prototux.aare.ui.car.GtPlanner(address, projected)
             for ((pkg, launch) in apps) {
                 Spacer(Modifier.height(8.dp))
                 if (projected) {

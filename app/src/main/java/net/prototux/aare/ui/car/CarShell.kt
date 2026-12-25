@@ -200,7 +200,7 @@ internal fun ContentArea(
     val focusEntry = remember { FocusRequester() }
     var contentFocused by remember { mutableStateOf(false) }
     val inputMode = LocalInputModeManager.current.inputMode
-    LaunchedEffect(state.screen) { runCatching { focusEntry.requestFocus() } }
+    LaunchedEffect(state.screen) { if(state.screen != CarScreen.Dashboard) state.gtMap=false; runCatching { focusEntry.requestFocus() } }
     LaunchedEffect(inputMode) { if (!contentFocused) runCatching { focusEntry.requestFocus() } }
     AnimatedContent(
         targetState = state.screen,
@@ -210,7 +210,9 @@ internal fun ContentArea(
         label = "screen",
     ) { screen ->
         when (screen) {
-            CarScreen.Dashboard -> if (launcherHome) Launcher(state, actions, Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize()) {
+            CarScreen.Dashboard -> if (state.gtMap && state.call == null) {
+                GtMap(state.gtTrip, state.performanceAvailable && !state.drivingRestricted) { state.gtMap = false; welcome = false }
+            } else if (launcherHome) Launcher(state, actions, Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize()) {
                 Wallpaper(state, Modifier.fillMaxSize())
                 if (welcome && canWelcome) {
                     Box(Modifier.fillMaxSize().padding(gutter)) {
@@ -1255,6 +1257,7 @@ private fun GrandTouringWelcome(state: CarUiState, actions: CarActions, dismiss:
                     maps?.let { app -> key("Maps", Modifier.weight(1f).height(60.dp), false) { dismiss(); actions.openApp(app) } }
                     music?.let { app -> key("Spotify", Modifier.weight(1f).height(60.dp), false) { dismiss(); actions.openApp(app) } }
                 }
+                key("GT NAV", Modifier.weight(1f).height(60.dp), false) { if(state.performanceAvailable && !state.drivingRestricted) { dismiss(); state.gtMap=true } }
                 key("DASH  ›", Modifier.weight(1.3f).height(60.dp), true, dismiss)
             }
         }

@@ -98,6 +98,8 @@ data class CarGeometry(
  */
 @Stable
 class CarUiState {
+    internal var gtMap by mutableStateOf(false)
+    internal var gtTrip by mutableStateOf<GtTrip?>(null)
     var night by mutableStateOf(true)
     var screen by mutableStateOf<CarScreen>(CarScreen.Dashboard)
     /**
