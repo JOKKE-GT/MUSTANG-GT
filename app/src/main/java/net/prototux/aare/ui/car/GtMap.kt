@@ -24,7 +24,7 @@ internal data class GtPoint(val lat: Double, val lon: Double) {
     fun x(z: Int) = (lon + 180) / 360 * (1 shl z)
     fun y(z: Int) = (1 - asinh(tan(Math.toRadians(lat.coerceIn(-85.05,85.05)))) / PI) / 2 * (1 shl z)
 }
-internal data class GtTrip(val path: List<GtPoint>, val label: String)
+internal data class GtTrip(val path: List<GtPoint>, val label: String, val seconds: Double, val turns: List<GtTurn>)
 private val sample = GtPoint(51.322, 4.945)
 private val downloads = kotlinx.coroutines.sync.Semaphore(3)
 private val cache = android.util.LruCache<String, ImageBitmap>(40)
@@ -40,7 +40,11 @@ private fun <T> readGt(url: String, decode: (java.io.InputStream) -> T): T {
 @Suppress("DEPRECATION")
 private fun plan(ctx: Context, start: GtPoint, address: String): GtTrip {
     val end = Geocoder(ctx).getFromLocationName(address, 1)?.firstOrNull() ?: error("address")
-    val url = "https://router.project-osrm.org/route/v1/driving/${start.lon},${start.lat};${end.longitude},${end.latitude}?overview=full&geometries=geojson"
+    return calculate(start,GtPoint(end.latitude,end.longitude),end.getAddressLine(0) ?: address)
+}
+
+private fun calculate(start: GtPoint, end: GtPoint, name: String): GtTrip {
+    val url = "https://router.project-osrm.org/route/v1/driving/${start.lon},${start.lat};${end.lon},${end.lat}?steps=true&overview=full&geometries=geojson"
     val result = readGt(url) { JSONObject(it.bufferedReader().readText()) }.getJSONArray("routes").getJSONObject(0)
     val line = result.getJSONObject("geometry").getJSONArray("coordinates")
     val points = List(line.length()) { i ->
@@ -48,8 +52,19 @@ private fun plan(ctx: Context, start: GtPoint, address: String): GtTrip {
         GtPoint(p.getDouble(1),p.getDouble(0))
     }
     require(points.size >= 2)
-    return GtTrip(points, "${end.getAddressLine(0) ?: address} · %.1f km · %d min".format(
-        result.getDouble("distance") / 1000, ceil(result.getDouble("duration") / 60).toInt()))
+    val steps = result.getJSONArray("legs").getJSONObject(0).getJSONArray("steps")
+    val turns = mutableListOf<GtTurn>()
+    val scale = GtTrack(points).length / result.getDouble("distance").coerceAtLeast(1.0)
+    var at=0.0
+    for(i in 0 until steps.length()) {
+        val step=steps.getJSONObject(i)
+        val m=step.getJSONObject("maneuver")
+        if(i>0) turns += GtTurn(at*scale,gtInstruction(m.optString("type"),m.optString("modifier"),
+            m.optInt("exit"),step.optString("name").ifBlank { step.optString("ref") }))
+        at+=step.getDouble("distance")
+    }
+    return GtTrip(points, "${name} · %.1f km · %d min".format(
+        result.getDouble("distance") / 1000, ceil(result.getDouble("duration") / 60).toInt()),result.getDouble("duration"),turns)
 }
 
 @Suppress("MissingPermission")
@@ -87,17 +102,67 @@ internal fun GtMap(trip: GtTrip?, parked: Boolean, preview: Boolean = false,
     onTrip: ((GtTrip?) -> Unit)? = null, exit: () -> Unit) {
     var editing by remember(parked) { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
-    val position = gps()
+    var running by remember { mutableStateOf(false) }
+    var demo by remember { mutableStateOf(false) }
+    var simulated by remember(trip) { mutableStateOf(0.0) }
+    val track=remember(trip) { trip?.let { GtTrack(it.path) } }
+    val real = gps()
+    val position = if(demo && running) track?.point(simulated) else real
+    var previous by remember(trip,running) { mutableStateOf<Double?>(null) }
+    val match=remember(track,position,running,demo) {
+        if(!running || position==null || track==null) null
+        else if(demo) GtMatch(simulated,0.0) else track.match(position,previous)
+    }
+    val away = match!=null && match.gap>55
+    val current = match?.along ?: 0.0
+    val left = ((track?.length ?: 0.0)-current).coerceAtLeast(0.0)
+    val next=trip?.turns?.firstOrNull { it.at>current+3 }
+    val meters=((next?.at ?: current)-current).toInt()
+    val arrived=match!=null && !away && left<20
+    LaunchedEffect(match) { if(match!=null && !away) previous=current }
+    LaunchedEffect(demo,running,track) {
+        if(demo && running && track!=null) while(simulated<track.length) {
+            delay(500)
+            simulated=min(track.length,simulated+18.0)
+        }
+    }
+    var rerouting by remember(trip) { mutableStateOf(false) }
+    val latest by rememberUpdatedState(real)
+    LaunchedEffect(away,running,trip) {
+        if(away && running && !demo && trip!=null && onTrip!=null) {
+            delay(8000)
+            while(isActive) {
+                val fix=latest ?: break
+                rerouting=true
+                try {
+                    val updated=withContext(Dispatchers.IO) { calculate(fix,trip.path.last(),trip.label.substringBefore(" · ")) }
+                    onTrip(updated)
+                    break
+                } catch (_: java.util.concurrent.CancellationException) { break }
+                catch (_: Exception) { delay(30000) }
+                finally { rerouting=false }
+            }
+        }
+    }
+    val instruction=when {
+        match==null -> "Wachten op GPS"
+        away -> if(rerouting) "Nieuwe route zoeken…" else "Buiten de route"
+        arrived -> "Bestemming bereikt"
+        next==null -> "Volg de route"
+        else -> (if(meters>=1000) "%.1f km".format(meters/1000.0) else "$meters m")+"   "+next.instruction
+    }
+    if(running && !demo && !away && match!=null && !arrived && next!=null) GtVoice(next,meters)
+    
     var last by remember { mutableStateOf<GtPoint?>(null) }
     LaunchedEffect(position) { position?.let { last = it } }
     val center = position ?: last ?: trip?.path?.firstOrNull() ?: sample
-    var z by remember { mutableStateOf(13) }
+    var z by remember { mutableStateOf(16) }
     val x = center.x(z)
     val y = center.y(z)
     val tiles = remember { mutableStateMapOf<String,ImageBitmap>() }
     var missing by remember { mutableStateOf(false) }
     val coords = remember(z,x.toInt(),y.toInt()) {
-        (0..8).map { (it % 3 - 1 + x.toInt()) to (it / 3 - 1 + y.toInt()) }
+        (0..24).map { (it % 5 - 2 + x.toInt()) to (it / 5 - 2 + y.toInt()) }
             .sortedBy { abs(it.first-x.toInt()) + abs(it.second-y.toInt()) }
             .associateWith { gtTile(z,it.first,it.second) }
     }
@@ -120,7 +185,7 @@ internal fun GtMap(trip: GtTrip?, parked: Boolean, preview: Boolean = false,
     val pixels = remember(trip,z) { trip?.path?.map { it.x(z) to it.y(z) }.orEmpty() }
     Box(Modifier.fillMaxSize().clipToBounds().background(Color(0xff102134))) {
         Canvas(Modifier.fillMaxSize()) {
-            val side = ceil(max(size.width,size.height)/2).toInt().coerceAtLeast(1)
+            val side = ceil(max(size.width,size.height)/4).toInt().coerceAtLeast(1)
             fun pt(a: Double,b: Double) = Offset(size.width/2 + ((a-x)*side).toFloat(),size.height/2 + ((b-y)*side).toFloat())
             coords.forEach { (ij,url) ->
                 val o = pt(ij.first.toDouble(),ij.second.toDouble())
@@ -140,17 +205,52 @@ internal fun GtMap(trip: GtTrip?, parked: Boolean, preview: Boolean = false,
             if (position != null) {
                 drawCircle(Color.White,11.dp.toPx())
                 drawCircle(Color(0xff006aff),8.dp.toPx())
+                if (running && track!=null && !away && !arrived) {
+                    val ahead=track.point(current+16)
+                    val here=track.point(current)
+                    val angle=atan2(ahead.y(z)-here.y(z),ahead.x(z)-here.x(z))
+                    val arrow=Path()
+                    listOf(0.0,2.45,PI,-2.45).forEachIndexed { i,a ->
+                        val r=if(i==2) 6.dp.toPx() else 19.dp.toPx()
+                        val ax=size.width/2+r*cos(angle+a).toFloat()
+                        val ay=size.height/2+r*sin(angle+a).toFloat()
+                        if(i==0) arrow.moveTo(ax,ay) else arrow.lineTo(ax,ay)
+                    }
+                    arrow.close()
+                    drawPath(arrow,Color.White,style=androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx()))
+                    drawPath(arrow,Color(0xffed164c))
+                }
             }
         }
         Column(Modifier.fillMaxWidth().background(Color(0xdf0b1522)).padding(6.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Text("GT NAV",Modifier.weight(1f),color=Color(0xffff4781))
+                if (parked && z!=13) {
+                    TextButton(onClick={ z=max(14,z-1) }) { Text("−",color=Color.White,fontSize=22.sp) }
+                    TextButton(onClick={ z=min(18,z+1) }) { Text("+",color=Color.White,fontSize=22.sp) }
+                }
                 if (parked) TextButton(onClick={ z = if(z==13) 16 else 13 }) {
                     Text(if(z==13) "Luchtfoto" else "Satelliet",color=Color.White)
                 }
                 TextButton(onClick=exit) { Text("Sluit",color=Color.White) }
             }
-            if (parked && onTrip != null && !editing) {
+            if(running && trip!=null && track!=null) {
+                Text((if(demo) "DEMO · " else "")+instruction,color=Color.White,fontSize=20.sp)
+                if(match!=null && !away) {
+                    val seconds=trip.seconds*left/track.length.coerceAtLeast(1.0)
+                    val eta=android.text.format.DateFormat.format("HH:mm",System.currentTimeMillis()+(seconds*1000).toLong())
+                    Text("%.1f km · %d min · aankomst %s".format(left/1000,ceil(seconds/60).toInt(),eta),color=Color.Cyan)
+                }
+                if(parked) TextButton(onClick={running=false; demo=false; simulated=0.0}) { Text("Stop",color=Color.White) }
+            }
+            if (parked && onTrip != null && !editing && !running) {
+                if(trip!=null) {
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Button(enabled=real!=null,onClick={ demo=false; running=true },modifier=Modifier.weight(1f)) { Text("Start navigatie") }
+                        if(preview) TextButton(onClick={simulated=0.0; demo=true; running=true}) { Text("Proefrit",color=Color.Cyan) }
+                    }
+                    Text("Bij afwijking deelt GT NAV opnieuw vertrek en doel met OSRM.",color=Color.LightGray,fontSize=12.sp)
+                }
                 Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
                     Button(onClick={ editing = true }, modifier=Modifier.weight(1f)) {
                         Text(if(trip == null) "Waar wil je naartoe?" else "Andere bestemming")
@@ -161,7 +261,7 @@ internal fun GtMap(trip: GtTrip?, parked: Boolean, preview: Boolean = false,
                 }
             }
             if (position == null) Text(if (last==null && trip==null) "Voorbeeld Turnhout · geen GPS" else "Geen actuele GPS",color=Color.Yellow)
-            trip?.let { Text(it.label,color=Color.White,maxLines=2) }
+            if(!running) trip?.let { Text(it.label,color=Color.White,maxLines=2) }
             if(missing) Text("Kaart deels niet beschikbaar",color=Color.Yellow)
         }
         Text((if(z==13) "Sentinel-2 cloudless • s2maps.eu © EOX IT Services GmbH • modified Copernicus 2016–17 • CC BY 4.0" else "Orthofoto © Digitaal Vlaanderen") +
@@ -189,6 +289,36 @@ private fun GtAddressPad(query: String, change: (String)->Unit, position: GtPoin
     var busy by remember { mutableStateOf(false) }
     var error by remember(query) { mutableStateOf(false) }
     val origin = position ?: sample.takeIf { preview }
+    val prefs=remember { ctx.getSharedPreferences("gt_places",Context.MODE_PRIVATE) }
+    var revision by remember { mutableStateOf(0) }
+    val recent=remember(revision) { prefs.getString("recent","").orEmpty().lines().filter { it.isNotBlank() } }
+    val saved=remember(revision) { prefs.getStringSet("saved",emptySet()).orEmpty().sorted() }
+    var expanded by remember { mutableStateOf(false) }
+    var suggestions by remember(query) { mutableStateOf(emptyList<String>()) }
+    var online by remember { mutableStateOf(false) }
+    LaunchedEffect(query,online) {
+        if(online && query.length>=4) {
+            delay(850)
+            suggestions=withContext(Dispatchers.IO) {
+                runCatching { Geocoder(ctx).getFromLocationName(query,3).orEmpty().mapNotNull { it.getAddressLine(0) } }.getOrDefault(emptyList())
+            }
+        }
+    }
+    fun search(address: String) {
+        if(origin==null || busy || address.isBlank()) return
+        busy=true
+        error=false
+        scope.launch {
+            try {
+                val route=withTimeout(20000) { withContext(Dispatchers.IO) { plan(ctx,origin,address.trim()) } }
+                prefs.edit().putString("recent",gtRecent(address,recent).joinToString("\n")).apply()
+                accept(route)
+            } catch (_: Exception) {
+                error=true
+                delay(1100)
+            } finally { busy=false }
+        }
+    }
     val accent = Color(0xffff3860)
     val rows = listOf("1234567890","AZERTYUIOP","QSDFGHJKLM","WXCVBN-.,'")
     Column(Modifier.fillMaxSize().background(Color(0xff081321)).verticalScroll(rememberScrollState()).padding(8.dp),
@@ -200,6 +330,48 @@ private fun GtAddressPad(query: String, change: (String)->Unit, position: GtPoin
         Text(query.ifEmpty { "Straat, huisnummer en gemeente" },
             Modifier.fillMaxWidth().background(Color(0xff1d3046)).padding(12.dp),
             color=if(query.isEmpty()) Color.LightGray else Color.White, fontSize=19.sp)
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+            listOf("Thuis","Werk").forEach { label ->
+                val value=remember(revision) { prefs.getString(label,null) }
+                PadKey(if(value==null) "+ $label" else label,Modifier.weight(1f),!busy) {
+                    if(value!=null) search(value)
+                    else if(query.isNotBlank()) { prefs.edit().putString(label,query.trim()).apply(); revision++ }
+                    else expanded=true
+                }
+            }
+            PadKey("★ Lijst",Modifier.weight(1f),!busy) { expanded=!expanded }
+        }
+        if(expanded) {
+            Text("Typ een adres en kies + Thuis of + Werk. Tik later op de naam voor een route.",color=Color.White)
+            TextButton(onClick={online=!online; suggestions=emptyList()}) {
+                Text("Adressen aanvullen via Android · "+if(online) "aan" else "uit",color=Color.Cyan)
+            }
+            if(query.isNotBlank()) TextButton(onClick={
+                prefs.edit().putStringSet("saved",saved.toSet()+query.trim()).apply(); revision++
+            }) { Text("★ Bewaar dit adres",color=Color.White) }
+            listOf("Thuis","Werk").forEach { key ->
+                prefs.getString(key,null)?.let { address ->
+                    TextButton(onClick={ prefs.edit().remove(key).apply(); revision++ }) { Text("Wis $key · $address",color=Color.White) }
+                }
+            }
+            Text("Favorieten en recente adressen",color=Color.Cyan)
+            (saved+recent).distinct().forEach { address ->
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    TextButton(modifier=Modifier.weight(1f),enabled=!busy,onClick={ search(address) }) {
+                        Text((if(address in saved) "★ " else "")+address,color=Color.White)
+                    }
+                    TextButton(onClick={
+                        prefs.edit().putStringSet("saved",saved.toSet()-address).putString("recent",(recent-address).joinToString("\n")).apply()
+                        revision++
+                    }) { Text("Wis",color=Color.White) }
+                }
+            }
+            TextButton(onClick={ prefs.edit().remove("recent").apply(); revision++ }) { Text("Wis geschiedenis",color=Color.White) }
+        }
+        if(query.length>=2) ((saved+recent).filter { it.contains(query,true) }+suggestions).distinct()
+            .filterNot { it.equals(query,true) }.take(3).forEach { address ->
+                TextButton(enabled=!busy,onClick={change(address)}) { Text(address,color=Color.Cyan,maxLines=2) }
+            }
         rows.forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(3.dp)) {
                 row.forEach { letter ->
@@ -218,19 +390,7 @@ private fun GtAddressPad(query: String, change: (String)->Unit, position: GtPoin
         Button(modifier=Modifier.fillMaxWidth().heightIn(min=56.dp),
             enabled=!busy && origin!=null && query.isNotBlank(),
             colors=ButtonDefaults.buttonColors(containerColor=Color(0xffbd1631)),onClick={
-                if(origin!=null && !busy) {
-                    busy=true
-                    error=false
-                    scope.launch {
-                        try {
-                            val route=withTimeout(20000) { withContext(Dispatchers.IO) { plan(ctx,origin,query.trim()) } }
-                            accept(route)
-                        } catch (_: Exception) {
-                            error=true
-                            delay(1100)
-                        } finally { busy=false }
-                    }
-                }
+                search(query)
             }) { Text(if(busy) "Berekenen…" else "Toon route",color=Color.White) }
     }
 }
@@ -283,4 +443,23 @@ internal fun GtPlanner(address: String, projected: Boolean) {
             runtime.ui.screen=CarScreen.Dashboard
         } else status="Verbind Mustang GT en zet de auto in P."
     }) { Text("Toon GT NAV in de Mustang") }
+}
+
+@Composable
+private fun GtVoice(turn: GtTurn, meters: Int) {
+    val context=LocalContext.current
+    var voice by remember { mutableStateOf<android.speech.tts.TextToSpeech?>(null) }
+    var ready by remember { mutableStateOf(false) }
+    DisposableEffect(context) {
+        val engine=android.speech.tts.TextToSpeech(context) { ready=it==android.speech.tts.TextToSpeech.SUCCESS }
+        voice=engine
+        onDispose { engine.stop(); engine.shutdown() }
+    }
+    val stage=when { meters<=55 -> 1; meters<=350 -> 2; else -> 3 }
+    LaunchedEffect(turn,stage,ready,voice) {
+        val tts=voice ?: return@LaunchedEffect
+        if(ready && stage<3 && tts.setLanguage(java.util.Locale.forLanguageTag("nl-BE"))>=0) {
+            tts.speak("Over $meters meter. "+turn.instruction,android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"gt-turn")
+        }
+    }
 }
