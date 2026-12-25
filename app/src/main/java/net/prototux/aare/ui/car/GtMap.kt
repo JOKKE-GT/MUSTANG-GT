@@ -28,6 +28,44 @@ internal data class GtPoint(val lat: Double, val lon: Double) {
 internal data class GtTrip(val path: List<GtPoint>, val label: String, val seconds: Double, val turns: List<GtTurn>)
 private val sample = GtPoint(51.322, 4.945)
 private val downloads = kotlinx.coroutines.sync.Semaphore(3)
+private val detailSlots = kotlinx.coroutines.sync.Semaphore(3)
+private val detailCache = android.util.LruCache<String, ImageBitmap>(64)
+
+internal fun gtDetailLevel(z:Int, tilt:Boolean):Int? =
+    if(tilt && z in 14..18) z+2 else null
+
+internal fun gtDetailGrid(x:Double,y:Double):List<Pair<Int,Int>> {
+    val cx=floor(x).toInt()
+    val cy=floor(y).toInt()
+    return (0 until 49).map { (cx+it%7-3) to (cy+it/7-3) }
+        .sortedBy { (a,b) -> hypot(a+0.5-x,b+0.5-y) }
+}
+
+@Composable
+private fun gtDetailImages(center:GtPoint,level:Int):Map<Pair<Int,Int>,ImageBitmap> {
+    val images=remember(level) { mutableStateMapOf<Pair<Int,Int>,ImageBitmap>() }
+    val x=center.x(level)
+    val y=center.y(level)
+    val grid=remember(level,x.toInt(),y.toInt()) { gtDetailGrid(x,y) }
+    // Retain requests shared by consecutive frames as the GPS crosses tile boundaries.
+    for(coord in grid) key(level,coord) {
+        DisposableEffect(images,coord) { onDispose { images.remove(coord) } }
+        LaunchedEffect(images,coord) {
+            val url=gtTile(level,coord.first,coord.second)
+            val bitmap=detailCache.get(url) ?: withContext(Dispatchers.IO) {
+                detailSlots.acquire()
+                try {
+                    detailCache.get(url) ?: runCatching {
+                        readGt(url) { BitmapFactory.decodeStream(it)?.asImageBitmap() }
+                    }.getOrNull()?.also { detailCache.put(url,it) }
+                } finally { detailSlots.release() }
+            }
+            if(bitmap!=null) images[coord]=bitmap
+        }
+    }
+    return images
+}
+
 private val cache = android.util.LruCache<String, ImageBitmap>(40)
 
 internal fun <T> readGt(url: String, decode: (java.io.InputStream) -> T): T {
@@ -172,6 +210,8 @@ internal fun GtMap(trip: GtTrip?, parked: Boolean, preview: Boolean = false,
     val center = position ?: last ?: trip?.path?.firstOrNull() ?: sample
     var zoom by remember { mutableStateOf(16) }
     val z=zoom
+    val detailLevel=gtDetailLevel(z,tilt)
+    val details=if(detailLevel!=null) gtDetailImages(center,detailLevel) else emptyMap()
     val scaleTarget=z.toFloat()+log2(gtMagnify(z,meters,following))
     val displayZoom=androidx.compose.animation.core.animateFloatAsState(
         targetValue=scaleTarget, animationSpec=androidx.compose.animation.core.tween<Float>(750), label="GT zoom")
@@ -243,6 +283,12 @@ internal fun GtMap(trip: GtTrip?, parked: Boolean, preview: Boolean = false,
                 oldTiles.forEach { (key,img) -> tile(key,img,ratio) }
             }
             coords.forEach { (key,url) -> tiles[url]?.let { tile(key,it,1.0) } }
+            // The higher-resolution grid uses the same Mercator origin and projection.
+            // Draw it below the route so the line and arrow stay fully visible.
+            if(detailLevel!=null) {
+                val ratio=2.0.pow(z-detailLevel)
+                details.forEach { (key,img) -> tile(key,img,ratio) }
+            }
             if (pixels.isNotEmpty()) {
                 val path = Path()
                 pixels.forEachIndexed { i,p ->
