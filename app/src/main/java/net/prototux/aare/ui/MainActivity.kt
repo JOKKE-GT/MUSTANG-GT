@@ -852,7 +852,7 @@ private fun CompanionCars(settings: Settings, trustedKeys: Set<String>) {
  * (pm disable-user / pm enable, never uninstalling it or clearing its data). Hidden when it isn't installed.
  */
 @Composable
-private fun AndroidAutoCard(refresh: Int) {
+internal fun AndroidAutoCard(refresh: Int, canChange: () -> Boolean = { true }, onChanged: () -> Unit = {}) {
     val ctx = LocalContext.current
     val client = remember { ShizukuSetupClient(ctx) }
     var changed by remember { mutableIntStateOf(0) }
@@ -864,12 +864,17 @@ private fun AndroidAutoCard(refresh: Int) {
     var failure by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf(false) }
     fun setEnabled(enabled: Boolean) {
+        if (!canChange()) {
+            failure = ctx.getString(R.string.mustang_park_required)
+            return
+        }
         busy = true
         failure = null
         scope.launch {
             failure = withContext(Dispatchers.IO) { client.setAndroidAutoEnabled(enabled) }
             busy = false
             changed++
+            onChanged()
         }
     }
     Section(stringResource(R.string.aa_section_title)) {

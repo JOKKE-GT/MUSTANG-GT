@@ -100,6 +100,15 @@ internal fun ProjectionModeCard(settings: Settings, state: ProjectionService.Sta
             style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(6.dp))
         Text(stringResource(hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val usb by ProjectionService.usbNotice.collectAsState()
+        if (!state.connected && usb != null) {
+            Spacer(Modifier.height(6.dp))
+            Text("Laatste USB-poging · " + usb.orEmpty(), style = MaterialTheme.typography.bodySmall)
+        }
+        if (state.connected && state.certificate.isNotBlank()) {
+            Text(stringResource(R.string.setup_status_certificate, state.certificate),
+                style = MaterialTheme.typography.bodySmall)
+        }
         val failure by ProjectionService.wirelessFailure.collectAsState()
         if (canRetryWireless(settings.wireless, paused, state.connected, car.connected,
                 projection?.let { it != CarConnection.CONNECTION_TYPE_NOT_CONNECTED })) {
@@ -142,6 +151,7 @@ internal fun ProjectionModeCard(settings: Settings, state: ProjectionService.Sta
                         paused = true
                     }
                     ProjectionChoice.USE_MUSTANG -> {
+                        ProjectionService.clearUsbNotice()
                         settings.projectionPaused = false
                         paused = false
                         ProjectionService.startIdleIfEnabled(context)
@@ -155,5 +165,14 @@ internal fun ProjectionModeCard(settings: Settings, state: ProjectionService.Sta
                 }
             }
         }
+    }
+    // Keep package changes explicit and separate from the projection preference.
+    fun idleForSwitch(): Boolean = !ProjectionService.state.value.connected &&
+        !CarData.state.value.connected && CarData.state.value.connectionId == displayedId &&
+        connection.value == CarConnection.CONNECTION_TYPE_NOT_CONNECTED
+    if (!state.connected && !car.connected && projection == CarConnection.CONNECTION_TYPE_NOT_CONNECTED) {
+        AndroidAutoCard(refresh, canChange = { idleForSwitch() }, onChanged = {
+            stock = client.androidAutoState()
+        })
     }
 }

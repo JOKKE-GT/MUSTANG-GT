@@ -337,7 +337,12 @@ class ProjectionService : Service() {
                     }
                     // The VPN case has its own words: the raw reason (a refused bind) says nothing to the driver.
                     val vpnBlocked = generateSequence<Throwable>(e) { it.cause }.any { it is WirelessVpnBlockedException }
-                    val why = if (vpnBlocked) getString(R.string.wireless_error_vpn_blocks_car_wifi) else e.message
+                    val why = when {
+                        vpnBlocked -> getString(R.string.wireless_error_vpn_blocks_car_wifi)
+                        e.message?.contains("cannot reach the Android Auto service") == true ->
+                            "Bluetooth (RFCOMM) mislukt vóór wifi. Controleer in P of Android Auto of AARE nog verbonden is."
+                        else -> e.message
+                    }
                     _state.update { it.copy(status = getString(R.string.notif_status_not_connected), lastError = why) }
                     return@launch
                 }
@@ -558,6 +563,8 @@ class ProjectionService : Service() {
             log("USB: already connected to this head unit")
             return
         }
+        if (current == null) _state.update { it.copy(lastError = null) }
+        usbMessage.value = "USB wordt geopend…"
         usbAccessory = accessory
         val usb = getSystemService(UsbManager::class.java)
         // Some phones (Samsung) don't grant the permission with USB_ACCESSORY_ATTACHED: opening
@@ -574,10 +581,13 @@ class ProjectionService : Service() {
                     if (session == null && UsbReattach.same(usbAccessory, accessory)) openUsb(accessory, retryOpen = false)
                 }, 500)
             } else {
+                usbMessage.value = "USB openen mislukt na twee pogingen. Kies Mustang GT bij het opnieuw aansluiten."
                 log("USB: ${e.message}")
+                scheduleIdleStop()
             }
             return
         }
+        usbMessage.value = null
         startSession(transport, wireless = false, peerKey = usbPeerKey(accessory), trustOnFirstUse = false)
     }
 
@@ -602,6 +612,7 @@ class ProjectionService : Service() {
                         log("USB: permission granted")
                         if (session == null) openUsb(acc)
                     } else {
+                        usbMessage.value = "USB-toegang geweigerd."
                         log("USB: permission denied")
                         usbAccessory = null
                         usbRetries = 0
@@ -615,8 +626,10 @@ class ProjectionService : Service() {
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or
             (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
         val pi = PendingIntent.getBroadcast(this, 0, Intent(ACTION_USB_PERMISSION).setPackage(packageName), flags)
+        usbMessage.value = "USB wacht op toestemming op je telefoon."
         log("USB: asking for permission to use the accessory")
         runCatching { usb.requestPermission(accessory, pi) }.onFailure {
+            usbMessage.value = "USB-toestemming aanvragen mislukt."
             log("USB: permission request failed: ${it.message}")
             usbPermissionPending = null
             scheduleIdleStop()
@@ -624,7 +637,11 @@ class ProjectionService : Service() {
         }
         // Not answered (dialog dismissed without a broadcast): stop waiting after a while.
         main.postDelayed({
-            if (UsbReattach.same(usbPermissionPending, accessory)) { usbPermissionPending = null; scheduleIdleStop() }
+            if (UsbReattach.same(usbPermissionPending, accessory)) {
+                usbMessage.value = "USB-toestemming niet ontvangen binnen twee minuten."
+                usbPermissionPending = null
+                scheduleIdleStop()
+            }
         }, 120_000)
     }
 
@@ -671,6 +688,7 @@ class ProjectionService : Service() {
             echoHeadUnitVersion = wirelessHandshake == WirelessHandshake.ADAPTER)
         session = s
         probeFailure.value = null
+        usbMessage.value = null
         _state.update { it.copy(connected = true, transport = transport.name, certificate = cert.name, lastError = null,
             videoProfile = s.videoProfile) }
         s.start()
@@ -1067,6 +1085,8 @@ class ProjectionService : Service() {
         const val EXTRA_RESULT_DATA = "data"
 
         // Keep the last discovery failure visible after idle service shutdown.
+        private val usbMessage = MutableStateFlow<String?>(null)
+        internal val usbNotice: StateFlow<String?> = usbMessage
         private val probeFailure = MutableStateFlow<Int?>(null)
         internal val wirelessFailure: StateFlow<Int?> = probeFailure
         private val _state = MutableStateFlow(State())
@@ -1093,8 +1113,14 @@ class ProjectionService : Service() {
             startUsb(context, accessory)
         }
 
+        internal fun clearUsbNotice() { usbMessage.value = null }
+
         fun startUsb(context: Context, accessory: UsbAccessory) {
-            if (Settings(context).projectionPaused) return
+            if (Settings(context).projectionPaused) {
+                usbMessage.value = "USB overgeslagen. Mustang is gepauzeerd."
+                return
+            }
+            usbMessage.value = "USB-apparaat gedetecteerd."
             ContextCompat.startForegroundService(context, Intent(context, ProjectionService::class.java).setAction(ACTION_USB)
                 .putExtra(UsbManager.EXTRA_ACCESSORY, accessory))
         }
@@ -1121,6 +1147,7 @@ class ProjectionService : Service() {
         /** The preference listener stops the current session and blocks automatic retries. */
         internal fun yieldToAndroidAuto(context: Context, settings: Settings) {
             probeFailure.value = null
+            usbMessage.value = null
             settings.projectionPaused = true
             context.getSystemService(NotificationManager::class.java).cancel(NEARBY_NOTIFICATION_ID)
         }
