@@ -83,7 +83,10 @@ internal fun gtTile(z: Int, x: Int, y: Int) = if (z == 13)
 else "https://geo.api.vlaanderen.be/OMWRGBMRVL/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile&LAYER=omwrgbmrvl&STYLE=&FORMAT=image/png&TILEMATRIXSET=GoogleMapsVL&TILEMATRIX=$z&TILEROW=$y&TILECOL=$x"
 
 @Composable
-internal fun GtMap(trip: GtTrip?, parked: Boolean, exit: () -> Unit) {
+internal fun GtMap(trip: GtTrip?, parked: Boolean, preview: Boolean = false,
+    onTrip: ((GtTrip?) -> Unit)? = null, exit: () -> Unit) {
+    var editing by remember(parked) { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
     val position = gps()
     var last by remember { mutableStateOf<GtPoint?>(null) }
     LaunchedEffect(position) { position?.let { last = it } }
@@ -147,6 +150,16 @@ internal fun GtMap(trip: GtTrip?, parked: Boolean, exit: () -> Unit) {
                 }
                 TextButton(onClick=exit) { Text("Sluit",color=Color.White) }
             }
+            if (parked && onTrip != null && !editing) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
+                    Button(onClick={ editing = true }, modifier=Modifier.weight(1f)) {
+                        Text(if(trip == null) "Waar wil je naartoe?" else "Andere bestemming")
+                    }
+                    if (trip != null) TextButton(onClick={ onTrip(null); query="" }) {
+                        Text("Wis route", color=Color.White)
+                    }
+                }
+            }
             if (position == null) Text(if (last==null && trip==null) "Voorbeeld Turnhout · geen GPS" else "Geen actuele GPS",color=Color.Yellow)
             trip?.let { Text(it.label,color=Color.White,maxLines=2) }
             if(missing) Text("Kaart deels niet beschikbaar",color=Color.Yellow)
@@ -154,6 +167,79 @@ internal fun GtMap(trip: GtTrip?, parked: Boolean, exit: () -> Unit) {
         Text((if(z==13) "Sentinel-2 cloudless • s2maps.eu © EOX IT Services GmbH • modified Copernicus 2016–17 • CC BY 4.0" else "Orthofoto © Digitaal Vlaanderen") +
             if(trip!=null) " • OSRM © OpenStreetMap contributors" else "",
             Modifier.align(Alignment.BottomStart).background(Color(0xcc091321)).padding(5.dp),color=Color.White,fontSize=11.sp,lineHeight=13.sp)
+        if (editing && parked && onTrip != null) {
+            GtAddressPad(query, { query=it }, position, preview,
+                close={ editing=false }, accept={ onTrip(it); editing=false })
+        }
+    }
+}
+
+internal fun gtEdit(value: String, key: String): String = when(key) {
+    "⌫" -> value.dropLast(1)
+    "Wis" -> ""
+    "Spatie" -> if(value.isEmpty() || value.endsWith(" ")) value else (value+" ").take(150)
+    else -> (value+key).take(150)
+}
+
+@Composable
+private fun GtAddressPad(query: String, change: (String)->Unit, position: GtPoint?, preview: Boolean,
+    close: ()->Unit, accept: (GtTrip)->Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var error by remember(query) { mutableStateOf(false) }
+    val origin = position ?: sample.takeIf { preview }
+    val accent = Color(0xffff3860)
+    val rows = listOf("1234567890","AZERTYUIOP","QSDFGHJKLM","WXCVBN-.,'")
+    Column(Modifier.fillMaxSize().background(Color(0xff081321)).verticalScroll(rememberScrollState()).padding(8.dp),
+        verticalArrangement=Arrangement.spacedBy(5.dp)) {
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            Text("GT NAV",Modifier.weight(1f),color=accent,fontSize=20.sp)
+            TextButton(onClick=close) { Text("Terug naar kaart",color=Color.White) }
+        }
+        Text(query.ifEmpty { "Straat, huisnummer en gemeente" },
+            Modifier.fillMaxWidth().background(Color(0xff1d3046)).padding(12.dp),
+            color=if(query.isEmpty()) Color.LightGray else Color.White, fontSize=19.sp)
+        rows.forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(3.dp)) {
+                row.forEach { letter ->
+                    PadKey(letter.toString(),Modifier.weight(1f),!busy) { change(gtEdit(query,it)) }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+            listOf("Wis","Spatie","⌫").forEach { label ->
+                PadKey(label,Modifier.weight(if(label=="Spatie") 2f else 1f),!busy) { change(gtEdit(query,it)) }
+            }
+        }
+        if(position==null) Text(if(preview) "Voorbeeld vanaf Turnhout" else "Wachten op GPS",color=Color.Yellow)
+        if(error) Text("Geen route gevonden. Controleer het adres en je verbinding.",color=Color.Yellow)
+        Text("Adres via Android · vertrek en bestemming via OSRM",color=Color.LightGray,fontSize=13.sp)
+        Button(modifier=Modifier.fillMaxWidth().heightIn(min=56.dp),
+            enabled=!busy && origin!=null && query.isNotBlank(),
+            colors=ButtonDefaults.buttonColors(containerColor=Color(0xffbd1631)),onClick={
+                if(origin!=null && !busy) {
+                    busy=true
+                    error=false
+                    scope.launch {
+                        try {
+                            val route=withTimeout(20000) { withContext(Dispatchers.IO) { plan(ctx,origin,query.trim()) } }
+                            accept(route)
+                        } catch (_: Exception) {
+                            error=true
+                            delay(1100)
+                        } finally { busy=false }
+                    }
+                }
+            }) { Text(if(busy) "Berekenen…" else "Toon route",color=Color.White) }
+    }
+}
+
+@Composable
+private fun PadKey(label: String, size: Modifier, enabled: Boolean, press: (String)->Unit) {
+    Box(size.heightIn(min=54.dp).background(Color(0xff213247),androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+        .clickable(enabled=enabled) { press(label) },contentAlignment=Alignment.Center) {
+        Text(label,color=Color.White,fontSize=18.sp)
     }
 }
 

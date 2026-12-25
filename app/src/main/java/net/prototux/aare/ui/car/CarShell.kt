@@ -213,7 +213,8 @@ internal fun ContentArea(
     ) { screen ->
         when (screen) {
             CarScreen.Dashboard -> if (state.gtMap && state.call == null) {
-                GtMap(state.gtTrip, state.performanceAvailable && !state.drivingRestricted) { state.returnToMustang() }
+                GtMap(state.gtTrip, state.performanceAvailable && stopped && !state.drivingRestricted,
+                    preview = state.previewMapWidgets != null, onTrip = { state.gtTrip = it }) { state.returnToMustang() }
             } else if (launcherHome) Launcher(state, actions, Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize()) {
                 Wallpaper(state, Modifier.fillMaxSize())
                 if (state.gtWelcome && canWelcome) {
@@ -1247,8 +1248,9 @@ private fun GrandTouringWelcome(state: CarUiState, actions: CarActions, dismiss:
                     }
                 }
             }
+            if (tall) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
             if (showVehicleInfo) {
-                Column(Modifier.align(Alignment.End).then(panel).padding(horizontal = 18.dp, vertical = 10.dp)) {
+                Column(Modifier.align(Alignment.End).padding(bottom = if (tall) 16.dp else 0.dp).then(panel).padding(horizontal = 18.dp, vertical = 10.dp)) {
                     Text("///   MACH-E   GT", color = red, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     val km = ev.rangeKm?.takeIf { car.connected }?.let { "$it km" } ?: "— km"
                     val charge = ev.percent?.takeIf { car.connected }?.let { "${it.roundToInt()}%" } ?: "— %"
