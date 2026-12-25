@@ -4,6 +4,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GtDetailTest {
+    @Test fun priorityFollowsBend() {
+        val grid=gtAheadGrid(20.3,30.2,listOf(20 to 29,20 to 28,21 to 27,22 to 27))
+        assertEquals(20 to 30,grid.first())
+        assertTrue(grid.indexOf(22 to 27) in 1 until grid.indexOf(18 to 32))
+        assertEquals(grid.size,grid.distinct().size)
+        assertTrue(grid.size<=88)
+    }
     @Test fun onlyTiltedOrthophotos() {
         assertNull(gtDetailLevel(13,true))
         assertNull(gtDetailLevel(16,false))

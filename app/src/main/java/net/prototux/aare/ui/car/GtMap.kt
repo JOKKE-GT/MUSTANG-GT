@@ -28,8 +28,10 @@ internal data class GtPoint(val lat: Double, val lon: Double) {
 internal data class GtTrip(val path: List<GtPoint>, val label: String, val seconds: Double, val turns: List<GtTurn>)
 private val sample = GtPoint(51.322, 4.945)
 private val downloads = kotlinx.coroutines.sync.Semaphore(3)
+private val roadSlots = kotlinx.coroutines.sync.Semaphore(4)
+private val midSlots = kotlinx.coroutines.sync.Semaphore(2)
 private val detailSlots = kotlinx.coroutines.sync.Semaphore(3)
-private val detailCache = android.util.LruCache<String, ImageBitmap>(64)
+private val detailCache = android.util.LruCache<String, ImageBitmap>(88)
 
 internal fun gtDetailLevel(z:Int, tilt:Boolean):Int? =
     if(tilt && z in 14..18) z+2 else null
@@ -41,24 +43,43 @@ internal fun gtDetailGrid(x:Double,y:Double):List<Pair<Int,Int>> {
         .sortedBy { (a,b) -> hypot(a+0.5-x,b+0.5-y) }
 }
 
+internal fun gtAheadGrid(x:Double,y:Double,ahead:List<Pair<Int,Int>>):List<Pair<Int,Int>> {
+    val result=linkedSetOf<Pair<Int,Int>>()
+    fun addRow(p:Pair<Int,Int>) {
+        result.add(p)
+        for(i in -1..1) for(j in -1..1) result.add((p.first+i) to (p.second+j))
+    }
+    addRow(x.toInt() to y.toInt())
+    ahead.forEach { addRow(it) }
+    result.addAll(gtDetailGrid(x,y).filter { (a,b) -> abs(a-x.toInt())<=2 && abs(b-y.toInt())<=2 })
+    return result.toList()
+}
+
 @Composable
-internal fun gtDetailImages(center:GtPoint,level:Int):Map<Pair<Int,Int>,ImageBitmap> {
+internal fun gtDetailImages(center:GtPoint,level:Int,ahead:List<Pair<Int,Int>>?=null,mid:Boolean=false):Map<Pair<Int,Int>,ImageBitmap> {
     val images=remember(level) { mutableStateMapOf<Pair<Int,Int>,ImageBitmap>() }
     val x=center.x(level)
     val y=center.y(level)
-    val grid=remember(level,x.toInt(),y.toInt()) { gtDetailGrid(x,y) }
+    val slots=when { mid -> midSlots; ahead!=null -> roadSlots; else -> detailSlots }
+    val grid=remember(level,x.toInt(),y.toInt(),ahead,mid) {
+        when {
+            mid -> gtDetailGrid(x,y).filter { (a,b) -> abs(a-x.toInt())<=1 && abs(b-y.toInt())<=1 }
+            ahead!=null -> gtAheadGrid(x,y,ahead)
+            else -> gtDetailGrid(x,y)
+        }
+    }
     // Retain requests shared by consecutive frames as the GPS crosses tile boundaries.
     for(coord in grid) key(level,coord) {
         DisposableEffect(images,coord) { onDispose { images.remove(coord) } }
         LaunchedEffect(images,coord) {
             val url=gtTile(level,coord.first,coord.second)
             val bitmap=detailCache.get(url) ?: withContext(Dispatchers.IO) {
-                detailSlots.acquire()
+                slots.acquire()
                 try {
                     detailCache.get(url) ?: runCatching {
                         readGt(url) { BitmapFactory.decodeStream(it)?.asImageBitmap() }
                     }.getOrNull()?.also { detailCache.put(url,it) }
-                } finally { detailSlots.release() }
+                } finally { slots.release() }
             }
             if(bitmap!=null) images[coord]=bitmap
         }
@@ -211,7 +232,12 @@ internal fun GtMap(trip: GtTrip?, parked: Boolean, preview: Boolean = false,
     var zoom by remember { mutableStateOf(16) }
     val z=zoom
     val detailLevel=gtDetailLevel(z,tilt)
-    val details=if(detailLevel!=null) gtDetailImages(center,detailLevel) else emptyMap()
+    val ahead=if(detailLevel==20 && track!=null) (1..7).map {
+        val p=track.point(min(track.length,current+it*22.0))
+        p.x(20).toInt() to p.y(20).toInt()
+    } else null
+    val midImages=if(ahead!=null) gtDetailImages(center,19,mid=true) else emptyMap()
+    val details=if(detailLevel!=null) gtDetailImages(center,detailLevel,ahead) else emptyMap()
     val scaleTarget=z.toFloat()+log2(gtMagnify(z,meters,following))
     val displayZoom=androidx.compose.animation.core.animateFloatAsState(
         targetValue=scaleTarget, animationSpec=androidx.compose.animation.core.tween<Float>(750), label="GT zoom")
@@ -287,6 +313,7 @@ internal fun GtMap(trip: GtTrip?, parked: Boolean, preview: Boolean = false,
             // Draw it below the route so the line and arrow stay fully visible.
             if(detailLevel!=null) {
                 val ratio=2.0.pow(z-detailLevel)
+                midImages.forEach { (key,img) -> tile(key,img,0.5) }
                 details.forEach { (key,img) -> tile(key,img,ratio) }
             }
             if (pixels.isNotEmpty()) {
