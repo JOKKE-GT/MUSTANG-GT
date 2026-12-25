@@ -25,7 +25,7 @@ internal fun decodeBlocks(tile:BlockTile, data:ByteArray):List<GtBlock> {
     val out=ArrayList<GtBlock>()
     val extent=layer.extent.toDouble()
     require(extent in 1.0..65536.0)
-    var budget=110000
+    var budget=500000
     for(raw in layer.shapesList) {
         if(budget<=0) break
         val f=GtVector.Shape.parseFrom(raw)
@@ -112,7 +112,7 @@ private fun loadBlocks(key:BlockTile, pattern:String):List<GtBlock> {
 @Composable
 internal fun district(p:GtPoint):GtDistrict {
     val area=blockArea(p)
-    val memory=remember { android.util.LruCache<BlockTile,List<GtBlock>>(5) }
+    val memory=remember { android.util.LruCache<BlockTile,List<GtBlock>>(4) }
     var pattern by remember { mutableStateOf<String?>(null) }
     var result by remember { mutableStateOf(GtDistrict(emptyList(),"Gebouwen laden…")) }
     LaunchedEffect(area) {

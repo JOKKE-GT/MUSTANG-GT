@@ -18,6 +18,7 @@ import kotlin.math.*
 @Composable
 internal fun GtCockpit(track: GtTrack, current: Double, heading: Double) {
     val area=district(track.point(current))
+    val ground=gtDetailImages(track.point(current),17)
     Canvas(Modifier.fillMaxSize()) {
         val w=size.width
         val h=size.height
@@ -29,6 +30,34 @@ internal fun GtCockpit(track: GtTrack, current: Double, heading: Double) {
         drawRect(Brush.verticalGradient(listOf(Color(0xff06101f),Color(0xff376184),Color(0xffe6bd9f)),endY=horizon))
         drawRect(Brush.verticalGradient(listOf(Color(0xff607984),Color(0xff143436),Color(0xff071624)),startY=horizon),
             topLeft=Offset(0f,horizon),size=Size(w,h-horizon))
+        // Project the ortho tiles onto the ground plane using the same eye as the walls.
+        val metres=360.0*lonScale/(1 shl 17)
+        val ox=origin.x(17)
+        val oy=origin.y(17)
+        val paint=android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+        drawContext.canvas.nativeCanvas.apply {
+            val saved=save()
+            clipRect(0f,horizon+focal*1.6f/190f,w,h)
+            for((coord,img) in ground) {
+                val e=(coord.first-ox)*metres
+                val n=(oy-coord.second)*metres
+                val dx=metres/img.width
+                val dy=metres/img.height
+                val s=sin(rad)
+                val c=cos(rad)
+                val depth=n*c+e*s
+                if(depth+metres*1.42<1) continue
+                val m=android.graphics.Matrix()
+                m.setValues(floatArrayOf(
+                    (dx*(w/2*s+focal*c)).toFloat(),(dy*(-w/2*c+focal*s)).toFloat(),
+                    (w/2*depth+focal*(e*c-n*s)).toFloat(),
+                    (horizon*dx*s).toFloat(),(-horizon*dy*c).toFloat(),
+                    (horizon*depth+focal*1.6).toFloat(),
+                    (dx*s).toFloat(),(-dy*c).toFloat(),depth.toFloat()))
+                drawBitmap(img.asAndroidBitmap(),m,paint)
+            }
+            restoreToCount(saved)
+        }
         drawBuildings(area.buildings,origin,rad,horizon,focal)
         fun project(at: Double, side: Double): Offset? {
             val p=track.point(at)
@@ -57,7 +86,7 @@ internal fun GtCockpit(track: GtTrack, current: Double, heading: Double) {
             strip(i,3.4,3.55,Color.White)
             strip(i,-0.45,0.45,Color(0xff00c8ed))
         }
-        drawRect(Brush.verticalGradient(listOf(Color(0xffa0adb0),Color.Transparent),startY=horizon,endY=horizon+h*0.06f),
+        drawRect(Brush.verticalGradient(listOf(Color(0x99a0adb0),Color.Transparent),startY=horizon,endY=horizon+h*0.06f),
             topLeft=Offset(0f,horizon),size=Size(w,h*0.06f))
         val hood=Path().apply {
             moveTo(0f,h*0.81f); quadraticBezierTo(w/2,h*0.71f,w,h*0.81f)
@@ -118,8 +147,30 @@ private fun DrawScope.drawBuildings(blocks:List<GtBlock>,origin:GtPoint,angle:Do
             close()
         }
         val fog=((f.a.depth+f.b.depth)/460).toFloat().coerceIn(0f,1f)
-        val shade=lerp(Color(0xff41546b),Color(0xffd0c0ab),f.tone)
+        val shade=lerp(Color(0xff554b4b),Color(0xffd2ac8b),f.tone)
         drawPath(path,lerp(shade,Color(0xffa0adb0),fog))
+        // Decorative window bands, never used as navigation data.
+        if(min(f.a.depth,f.b.depth)<85 && f.top-f.base>=2.6) {
+            val span=hypot(f.b.x-f.a.x,f.b.depth-f.a.depth)
+            val cols=(span/3).toInt().coerceIn(1,18)
+            fun along(t:Double)=EyePoint(f.a.x+(f.b.x-f.a.x)*t,f.a.depth+(f.b.depth-f.a.depth)*t)
+            for(j in 0 until cols) {
+                val a=along((j+0.21)/cols)
+                val b=along((j+0.79)/cols)
+                if(max(x(a),x(b))<0 || min(x(a),x(b))>size.width) continue
+                var sill=f.base+0.9
+                while(sill+1.5<f.top && sill<32) {
+                    drawPath(Path().apply {
+                        moveTo(x(a),y(a,sill))
+                        lineTo(x(a),y(a,sill+1.5))
+                        lineTo(x(b),y(b,sill+1.5))
+                        lineTo(x(b),y(b,sill))
+                        close()
+                    },lerp(Color(0xff263c50),Color(0xff94aebc),fog))
+                    sill+=3.2
+                }
+            }
+        }
         drawPath(path,Color(0x55233144),style=androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
     }
 }

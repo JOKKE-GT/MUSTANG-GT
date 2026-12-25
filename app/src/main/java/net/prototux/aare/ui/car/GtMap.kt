@@ -42,7 +42,7 @@ internal fun gtDetailGrid(x:Double,y:Double):List<Pair<Int,Int>> {
 }
 
 @Composable
-private fun gtDetailImages(center:GtPoint,level:Int):Map<Pair<Int,Int>,ImageBitmap> {
+internal fun gtDetailImages(center:GtPoint,level:Int):Map<Pair<Int,Int>,ImageBitmap> {
     val images=remember(level) { mutableStateMapOf<Pair<Int,Int>,ImageBitmap>() }
     val x=center.x(level)
     val y=center.y(level)
