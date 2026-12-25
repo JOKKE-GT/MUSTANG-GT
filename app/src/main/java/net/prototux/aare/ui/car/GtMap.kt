@@ -238,7 +238,7 @@ private fun GtAddressPad(query: String, change: (String)->Unit, position: GtPoin
 @Composable
 private fun PadKey(label: String, size: Modifier, enabled: Boolean, press: (String)->Unit) {
     Box(size.heightIn(min=54.dp).background(Color(0xff213247),androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
-        .clickable(enabled=enabled) { press(label) },contentAlignment=Alignment.Center) {
+        .carClickable(androidx.compose.foundation.shape.RoundedCornerShape(8.dp), onClick = { if(enabled) press(label) }),contentAlignment=Alignment.Center) {
         Text(label,color=Color.White,fontSize=18.sp)
     }
 }
