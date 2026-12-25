@@ -88,3 +88,18 @@ internal fun gtSymbol(instruction: String) = when {
     "rechts" in instruction.substringBefore(" · ") -> "→"
     else -> "↑"
 }
+
+internal class GtSpeechGate {
+    private val said = mutableSetOf<GtTurn>()
+    private var last: Long? = null
+    fun due(turn: GtTurn, meters: Int, now: Long): Boolean {
+        if(turn in said || meters !in 5..250 || turn.instruction.startsWith("Ga rechtdoor") ||
+            turn.instruction.startsWith("Volg de weg")) return false
+        return last?.let { now-it >= 10000L } ?: true
+    }
+    fun mark(turn: GtTurn, now: Long) { said += turn; last=now }
+}
+internal fun gtMagnify(z: Int, meters: Int, follow: Boolean): Float {
+    if(gtZoom(z,meters,follow)==z) return 1f
+    return 1f+0.38f*((220-meters)/150f).coerceIn(0f,1f)
+}

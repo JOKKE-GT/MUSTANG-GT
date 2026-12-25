@@ -159,7 +159,9 @@ internal fun GtMap(trip: GtTrip?, parked: Boolean, preview: Boolean = false,
         else -> (if(meters>=1000) "%.1f km".format(meters/1000.0) else "$meters m")+"   "+next.instruction
     }
     val following=running && !away && match!=null && !arrived && track!=null
-    if(following && !paused && next!=null) GtVoice(next,meters)
+    val speech=remember(trip,running) { GtSpeechGate() }
+    var muted by remember { mutableStateOf(false) }
+    if(following && !paused && !muted && next!=null) GtVoice(next,meters,speech)
     val heading=if(track!=null) gtHeading(track.point(current-4),track.point(current+16)) else 0.0
     val road=trip?.turns?.lastOrNull { it.at<=current }?.road.orEmpty()
     val cockpit=mode==3 && following
@@ -169,7 +171,14 @@ internal fun GtMap(trip: GtTrip?, parked: Boolean, preview: Boolean = false,
     LaunchedEffect(position) { position?.let { last = it } }
     val center = position ?: last ?: trip?.path?.firstOrNull() ?: sample
     var zoom by remember { mutableStateOf(16) }
-    val z=gtZoom(zoom,meters,following)
+    val z=zoom
+    val scaleTarget=z.toFloat()+log2(gtMagnify(z,meters,following))
+    val displayZoom=androidx.compose.animation.core.animateFloatAsState(
+        targetValue=scaleTarget, animationSpec=androidx.compose.animation.core.tween<Float>(750), label="GT zoom")
+    var oldTiles by remember { mutableStateOf(emptyMap<Pair<Int,Int>,ImageBitmap>()) }
+    var oldLevel by remember { mutableStateOf(z) }
+    var activeLevel by remember { mutableStateOf(z) }
+    var activeCoords by remember { mutableStateOf(emptyMap<Pair<Int,Int>,String>()) }
     val x = center.x(z)
     val y = center.y(z)
     val tiles = remember { mutableStateMapOf<String,ImageBitmap>() }
@@ -181,6 +190,12 @@ internal fun GtMap(trip: GtTrip?, parked: Boolean, preview: Boolean = false,
             .associateWith { gtTile(z,it.first,it.second) }
     }
     LaunchedEffect(coords) {
+        if (activeLevel!=z) {
+            val available=activeCoords.mapNotNull { (key,url) -> tiles[url]?.let { key to it } }.toMap()
+            if(available.isNotEmpty()) { oldLevel=activeLevel; oldTiles=available }
+            activeLevel=z
+        }
+        activeCoords=coords
         tiles.keys.toList().filterNot { it in coords.values }.forEach { tiles.remove(it) }
         missing = false
         coords.values.forEach { url ->
@@ -212,13 +227,22 @@ internal fun GtMap(trip: GtTrip?, parked: Boolean, preview: Boolean = false,
                 surface.translate(-size.width/2,-anchor)
             }
             if(following && mode!=0) surface.rotate(-heading.toFloat(),size.width/2,anchor)
-            val side = ceil(if(tilt) max(size.width,size.height)*0.82f else if(following) max(size.width,size.height)*0.44f else max(size.width,size.height)/4).toInt().coerceAtLeast(1)
+            val baseSide = ceil(if(tilt) max(size.width,size.height)*0.82f else if(following) max(size.width,size.height)*0.44f else max(size.width,size.height)/4).toInt().coerceAtLeast(1)
+            val side=(baseSide*2.0.pow((displayZoom.value-z).toDouble())).coerceAtLeast(1.0)
             fun pt(a: Double,b: Double) = Offset(size.width/2 + ((a-x)*side).toFloat(),anchor + ((b-y)*side).toFloat())
-            coords.forEach { (ij,url) ->
-                val o = pt(ij.first.toDouble(),ij.second.toDouble())
-                tiles[url]?.let { drawImage(it,dstOffset=androidx.compose.ui.unit.IntOffset(o.x.roundToInt(),o.y.roundToInt()),
-                    dstSize=androidx.compose.ui.unit.IntSize(side,side)) }
+            fun tile(key: Pair<Int,Int>, bitmap: ImageBitmap, ratio: Double) {
+                val o=pt(key.first*ratio,key.second*ratio)
+                val end=pt((key.first+1)*ratio,(key.second+1)*ratio)
+                val leftPx=o.x.roundToInt()
+                val topPx=o.y.roundToInt()
+                drawImage(bitmap,dstOffset=androidx.compose.ui.unit.IntOffset(leftPx,topPx),
+                    dstSize=androidx.compose.ui.unit.IntSize(max(1,end.x.roundToInt()-leftPx),max(1,end.y.roundToInt()-topPx)))
             }
+            if(oldLevel!=z && (tiles.size<coords.size || displayZoom.value!=scaleTarget)) {
+                val ratio=2.0.pow(z-oldLevel)
+                oldTiles.forEach { (key,img) -> tile(key,img,ratio) }
+            }
+            coords.forEach { (key,url) -> tiles[url]?.let { tile(key,it,1.0) } }
             if (pixels.isNotEmpty()) {
                 val path = Path()
                 pixels.forEachIndexed { i,p ->
@@ -279,6 +303,7 @@ internal fun GtMap(trip: GtTrip?, parked: Boolean, preview: Boolean = false,
                 }
                 if(parked) {
                     Row(verticalAlignment=Alignment.CenterVertically) {
+                        TextButton(onClick={ muted=!muted }) { Text(if(muted) "Stem aan" else "Stil",color=Color.White) }
                         TextButton(onClick={running=false; demo=false; simulated=0.0}) { Text("Stop",color=Color.White) }
                         TextButton(onClick={ mode=(mode+1)%4 }) {
                             Text(listOf("Noord","Rijrichting","3D","Cockpit")[mode]+" ›",color=Color.Cyan)
@@ -286,8 +311,8 @@ internal fun GtMap(trip: GtTrip?, parked: Boolean, preview: Boolean = false,
                         if(demo) TextButton(onClick={ paused=!paused }) { Text(if(paused) "Verder" else "Pauze",color=Color.White) }
                     }
                     if(preview && demo && paused) TextButton(onClick={
-                        val url="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${center.lat}%2C${center.lon}&heading=$heading&pitch=0"
-                        panoError=runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure
+                        val url="google.streetview:cbll=${center.lat},${center.lon}&cbp=1,$heading,0,0,0"
+                        panoError=runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(url)).setPackage("com.google.android.apps.maps").addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure
                     }) { Text(if(panoError) "Google Maps niet beschikbaar" else "Street View · open dit punt in Google Maps",color=Color.White) }
                 }
             }
@@ -495,7 +520,7 @@ internal fun GtPlanner(address: String, projected: Boolean) {
 }
 
 @Composable
-private fun GtVoice(turn: GtTurn, meters: Int) {
+private fun GtVoice(turn: GtTurn, meters: Int, gate: GtSpeechGate) {
     val context=LocalContext.current
     var voice by remember { mutableStateOf<android.speech.tts.TextToSpeech?>(null) }
     var ready by remember { mutableStateOf(false) }
@@ -504,12 +529,16 @@ private fun GtVoice(turn: GtTurn, meters: Int) {
         voice=engine
         onDispose { engine.stop(); engine.shutdown() }
     }
-    val stage=when { meters<=60 -> 1; meters<=350 -> 2; meters<=1000 -> 3; else -> 4 }
-    LaunchedEffect(turn,stage,ready,voice) {
+    LaunchedEffect(turn,meters,ready,voice) {
         val tts=voice ?: return@LaunchedEffect
-        if(ready && (tts.setLanguage(java.util.Locale.forLanguageTag("nl-BE"))>=0 || tts.setLanguage(java.util.Locale.forLanguageTag("nl-NL"))>=0)) {
-            val distance=if(meters>=1000) "%.1f kilometer".format(java.util.Locale.forLanguageTag("nl-BE"),meters/1000.0) else "$meters meter"
-            tts.speak("Over $distance. "+turn.instruction,android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"gt-turn")
+        val now=android.os.SystemClock.elapsedRealtime()
+        if(!ready || !gate.due(turn,meters,now) || tts.isSpeaking) return@LaunchedEffect
+        if(tts.setLanguage(java.util.Locale.forLanguageTag("nl-BE"))<0 &&
+            tts.setLanguage(java.util.Locale.forLanguageTag("nl-NL"))<0) return@LaunchedEffect
+        val action=turn.instruction.substringBefore(" · ")
+        val words=if(meters<30) action else "Over ${(meters+5)/10*10} meter. $action"
+        if(tts.speak(words,android.speech.tts.TextToSpeech.QUEUE_ADD,null,"gt-turn")==android.speech.tts.TextToSpeech.SUCCESS) {
+            gate.mark(turn,now)
         }
     }
 }
