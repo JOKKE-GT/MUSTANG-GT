@@ -1206,7 +1206,7 @@ private fun GrandTouringWelcome(state: CarUiState, actions: CarActions, dismiss:
         val compact = maxHeight < 275.dp
         val showVehicleInfo = tall || (compact && maxHeight >= 158.dp)
         val showWeather = maxHeight >= 580.dp && wide
-        Image(androidx.compose.ui.res.painterResource(net.prototux.aare.R.drawable.mustang_gt_widget_photo),
+        Image(androidx.compose.ui.res.painterResource(net.prototux.aare.R.drawable.mustang_gt_welcome),
             contentDescription = null, modifier = Modifier.fillMaxSize().background(Color(0xFF07121F)),
             contentScale = ContentScale.Fit)
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
