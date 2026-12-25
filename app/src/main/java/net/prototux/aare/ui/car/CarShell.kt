@@ -183,14 +183,16 @@ internal fun ContentArea(
 ) {
     val gutter = LocalCarDimens.current.gutter
     val session by net.prototux.aare.car.CarData.state.collectAsState()
-    var welcome by remember(state, session.connectionId) { mutableStateOf(true) }
+
     val guidanceFor = LocalRouteGuidance.current
     val navigation = state.activeNavAppId?.let { guidanceFor(it) } == true
     val stopped = kotlin.math.abs(session.speed?.value?.metersPerSecond ?: 0f) < 0.5f
-    val canWelcome = !launcherHome && state.screen == CarScreen.Dashboard && stopped &&
+    val homeAvailable = !launcherHome && stopped &&
         !state.drivingRestricted && state.call == null && state.phoneGuidance == null && !navigation
-    LaunchedEffect(canWelcome, session.connectionId) {
-        if (!canWelcome) welcome = false
+    val canWelcome = homeAvailable && state.screen == CarScreen.Dashboard && !state.gtMap
+    androidx.compose.runtime.SideEffect {
+        state.gtHomeAvailable = homeAvailable
+        if (!canWelcome) state.gtWelcome = false
     }
     // Give rotary / D-pad head units a starting point: focus lands on the first focusable of each
     // screen when it opens, so the highlight is visible without a touch. Harmless on touch units.
@@ -211,12 +213,12 @@ internal fun ContentArea(
     ) { screen ->
         when (screen) {
             CarScreen.Dashboard -> if (state.gtMap && state.call == null) {
-                GtMap(state.gtTrip, state.performanceAvailable && !state.drivingRestricted) { state.gtMap = false; welcome = false }
+                GtMap(state.gtTrip, state.performanceAvailable && !state.drivingRestricted) { state.returnToMustang() }
             } else if (launcherHome) Launcher(state, actions, Modifier.fillMaxSize()) else Box(Modifier.fillMaxSize()) {
                 Wallpaper(state, Modifier.fillMaxSize())
-                if (welcome && canWelcome) {
+                if (state.gtWelcome && canWelcome) {
                     Box(Modifier.fillMaxSize().padding(gutter)) {
-                        GrandTouringWelcome(state, actions) { welcome = false }
+                        GrandTouringWelcome(state, actions) { state.gtWelcome = false }
                     }
                 } else {
                     Dashboard(state, actions, navMap, Modifier.fillMaxSize().padding(gutter))
@@ -442,8 +444,10 @@ private fun RailContent(state: CarUiState, actions: CarActions, horizontal: Bool
         }
     }
     val menu: @Composable () -> Unit = {
-        if (state.screen == CarScreen.Dashboard) RailButton(Icons.Rounded.Apps, stringResource(R.string.dash_menu_apps), false, touch, iconSize) { actions.openLauncher() }
-        else RailButton(Icons.Rounded.Home, stringResource(R.string.dash_menu_home), false, touch, iconSize) { actions.goHome() }
+        if (state.showAppGridButton) RailButton(Icons.Rounded.Apps, stringResource(R.string.dash_menu_apps), false, touch, iconSize) { actions.openLauncher() }
+        else RailButton(Icons.Rounded.Home, stringResource(R.string.dash_menu_home), false, touch, iconSize) {
+            if (state.gtHomeAvailable || state.gtMap) state.returnToMustang() else actions.goHome()
+        }
     }
     val mic: @Composable () -> Unit = { MicButton(state.listening, touch, iconSize, stop = state.voiceButtonIsStop) { actions.assistant() } }
     val bell = { state.apps.firstOrNull { it.kind == CarAppKind.NOTIFICATIONS }?.let(actions::openApp) }

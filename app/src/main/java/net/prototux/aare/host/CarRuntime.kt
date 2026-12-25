@@ -1243,7 +1243,7 @@ class CarRuntime(
                 else { ui.screen = CarScreen.Dashboard; ui.secondaryAppId = null }
             }
             CarScreen.Launcher -> { ui.screen = CarScreen.Dashboard; ui.secondaryAppId = null }
-            CarScreen.Dashboard -> Unit
+            CarScreen.Dashboard -> if (ui.gtMap || (ui.gtHomeAvailable && !ui.gtWelcome)) ui.returnToMustang()
         }
     }
 

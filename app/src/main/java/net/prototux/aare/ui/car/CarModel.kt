@@ -98,6 +98,19 @@ data class CarGeometry(
  */
 @Stable
 class CarUiState {
+    internal var gtWelcome by mutableStateOf(true)
+    internal var gtHomeAvailable by mutableStateOf(false)
+    internal val showAppGridButton get() = screen == CarScreen.Dashboard &&
+        !gtMap && (gtWelcome || !gtHomeAvailable)
+
+    internal fun returnToMustang() {
+        gtMap = false
+        gtWelcome = true
+        secondaryAppId = null
+        focusedPane = CarPane.PRIMARY
+        screen = CarScreen.Dashboard
+    }
+
     internal var gtMap by mutableStateOf(false)
     internal var gtTrip by mutableStateOf<GtTrip?>(null)
     var night by mutableStateOf(true)
