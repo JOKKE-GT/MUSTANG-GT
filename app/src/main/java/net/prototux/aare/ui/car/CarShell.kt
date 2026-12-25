@@ -1186,6 +1186,7 @@ private fun GrandTouringWelcome(state: CarUiState, actions: CarActions, dismiss:
     val muted = Color(0xFFD4DDEB)
     val radius = RoundedCornerShape(22.dp)
     val panel = Modifier.clip(radius).background(Color(0xD908101E)).border(1.dp, red, radius)
+    val maps = state.apps.firstOrNull { it.packageName == "com.google.android.apps.maps" && it.isNavigation }
     val waze = state.apps.firstOrNull { it.packageName == "com.waze" && it.isNavigation }
     val music = state.apps.firstOrNull { it.packageName == "com.spotify.music" && it.kind == CarAppKind.MEDIA }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -1251,6 +1252,7 @@ private fun GrandTouringWelcome(state: CarUiState, actions: CarActions, dismiss:
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (wide) {
                     waze?.let { app -> key("Waze", Modifier.weight(1f).height(60.dp), false) { dismiss(); actions.openApp(app) } }
+                    maps?.let { app -> key("Maps", Modifier.weight(1f).height(60.dp), false) { dismiss(); actions.openApp(app) } }
                     music?.let { app -> key("Spotify", Modifier.weight(1f).height(60.dp), false) { dismiss(); actions.openApp(app) } }
                 }
                 key("DASH  ›", Modifier.weight(1.3f).height(60.dp), true, dismiss)

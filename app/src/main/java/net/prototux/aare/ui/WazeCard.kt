@@ -43,6 +43,7 @@ internal fun WazeCard(refresh: Int) {
     val session by ProjectionService.state.collectAsState()
     val car by CarData.state.collectAsState()
     var address by remember { mutableStateOf("") }
+    var feedback by remember(address, session.connected) { mutableStateOf("") }
     val busy = session.running || session.connected || car.connected
     Section(stringResource(R.string.gt_waze_title)) {
         val active = guidance?.takeIf { g -> apps.any { it.first == g.packageName } }
@@ -53,13 +54,26 @@ internal fun WazeCard(refresh: Int) {
             else -> R.string.gt_waze_start
         }
         Text(stringResource(message, active?.appLabel.orEmpty()), style = MaterialTheme.typography.bodySmall)
-        if (!busy) {
+        val projected = session.connected && car.connected
+        if (!busy || projected) {
             Spacer(Modifier.height(10.dp))
             OutlinedTextField(value = address, onValueChange = { address = it.take(300) },
                 singleLine = true, label = { Text(stringResource(R.string.gt_route_address)) })
             for ((pkg, launch) in apps) {
                 Spacer(Modifier.height(8.dp))
-                Pill(stringResource(if (pkg == WAZE_PACKAGE) R.string.gt_waze_open else R.string.gt_maps_open), null) {
+                if (projected) {
+                    val label = if (pkg == WAZE_PACKAGE) "Waze" else "Google Maps"
+                    Pill("Stuur naar $label op autoscherm", null) {
+                        val runtime = net.prototux.aare.host.CarRuntime.active
+                        feedback = when {
+                            address.isBlank() -> "Vul eerst een bestemming in."
+                            !ProjectionService.state.value.connected || runtime == null ||
+                                !runtime.acceptsPhonePlace() -> "Verbind Mustang GT en zet de auto in P."
+                            runtime.sendPhonePlace(pkg, address) -> "Doorgestuurd naar $label. Controleer de bestemming op het autoscherm."
+                            else -> "Schakel $label in als navigatieapp bij de telefoonapps van Mustang GT."
+                        }
+                    }
+                } else Pill(stringResource(if (pkg == WAZE_PACKAGE) R.string.gt_waze_open else R.string.gt_maps_open), null) {
                     val current = ProjectionService.state.value
                     if (!current.connected && !current.running && !CarData.state.value.connected) {
                         val url = phoneRouteUrl(pkg, address)
@@ -68,6 +82,8 @@ internal fun WazeCard(refresh: Int) {
                     }
                 }
             }
+            if (projected) Text(feedback.ifEmpty { "Alleen in P. Kies een adres en bevestig het in de navigatieapp." },
+                style = MaterialTheme.typography.bodySmall)
         }
     }
 }

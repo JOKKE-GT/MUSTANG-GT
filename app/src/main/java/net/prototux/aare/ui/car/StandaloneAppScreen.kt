@@ -121,10 +121,16 @@ private fun StandaloneSession(
 
     // A destination for a navigation app ("navigate to"), opened on its display once that is up.
     val pendingView = runtime.standaloneViews[packageName]
+    var placeFailed by remember { mutableStateOf(false) }
     LaunchedEffect(started, pendingView) {
         if (!started || pendingView == null) return@LaunchedEffect
-        runtime.standaloneViews.remove(packageName)
-        withContext(Dispatchers.IO) { launcher.view(pendingView, packageName) }
+        // Removing the effect key before the IO call can cancel the dispatch.
+        val allowed = !pendingView.fromPhone || runtime.acceptsPhonePlace()
+        val sent = allowed && withContext(Dispatchers.IO) { launcher.view(pendingView.uri, packageName) }
+        if (runtime.standaloneViews[packageName] === pendingView) {
+            placeFailed = !sent
+            runtime.standaloneViews.remove(packageName)
+        }
     }
 
     // An app allowed while driving (a navigation app) stays on its display: its keyboard goes back
@@ -139,7 +145,7 @@ private fun StandaloneSession(
             androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
                 androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().heightIn(min = if (nav) 48.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        stringResource(R.string.standalone_not_native),
+                        if (parked && placeFailed) "Adres niet geopend. Stuur opnieuw vanuit Mustang GT." else stringResource(R.string.standalone_not_native),
                         style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.8f),
                         textAlign = TextAlign.Center,
                         modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 3.dp),

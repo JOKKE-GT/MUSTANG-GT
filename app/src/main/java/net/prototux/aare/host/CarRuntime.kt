@@ -872,11 +872,25 @@ class CarRuntime(
      * URIs (geo: places) waiting for a launched phone app, by package: its screen opens them on the
      * app's display once it's up (see StandaloneAppScreen). Main thread.
      */
-    val standaloneViews = mutableStateMapOf<String, String>()
+    internal class PendingPlace(val uri: String, val fromPhone: Boolean)
+    internal val standaloneViews = mutableStateMapOf<String, PendingPlace>()
+
+    internal fun acceptsPhonePlace() = primary && active === this && canOpenPerformance()
+
+    internal fun sendPhonePlace(pkg: String, address: String): Boolean {
+        if (!acceptsPhonePlace() || address.isBlank()) return false
+        val entry = ui.apps.firstOrNull {
+            it.packageName == pkg && it.kind == CarAppKind.STANDALONE && it.isNavigation
+        } ?: return false
+        ui.secondaryAppId = null
+        ui.focusedPane = CarPane.PRIMARY
+        viewStandalone(entry, geoQueryUri(address.trim()), fromPhone = true)
+        return true
+    }
 
     /** Opens the launched phone app [entry] full screen and has it open [uri] there. */
-    private fun viewStandalone(entry: CarAppEntry, uri: String) {
-        standaloneViews[entry.packageName] = uri
+    private fun viewStandalone(entry: CarAppEntry, uri: String, fromPhone: Boolean = false) {
+        standaloneViews[entry.packageName] = PendingPlace(uri, fromPhone)
         ui.activeNavAppId = entry.id
         ui.screen = CarScreen.App(entry.id)
     }
