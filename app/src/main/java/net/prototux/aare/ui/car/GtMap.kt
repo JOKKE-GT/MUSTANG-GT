@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.*
@@ -59,8 +60,9 @@ private fun calculate(start: GtPoint, end: GtPoint, name: String): GtTrip {
     for(i in 0 until steps.length()) {
         val step=steps.getJSONObject(i)
         val m=step.getJSONObject("maneuver")
-        if(i>0) turns += GtTurn(at*scale,gtInstruction(m.optString("type"),m.optString("modifier"),
-            m.optInt("exit"),step.optString("name").ifBlank { step.optString("ref") }))
+        val road=listOf(step.optString("ref"),step.optString("name")).filter { it.isNotBlank() }.distinct().joinToString(" · ")
+        turns += GtTurn(at*scale,gtInstruction(m.optString("type"),m.optString("modifier"),
+            m.optInt("exit"),road),road)
         at+=step.getDouble("distance")
     }
     return GtTrip(points, "${name} · %.1f km · %d min".format(
@@ -104,6 +106,10 @@ internal fun GtMap(trip: GtTrip?, parked: Boolean, preview: Boolean = false,
     var query by remember { mutableStateOf("") }
     var running by remember { mutableStateOf(false) }
     var demo by remember { mutableStateOf(false) }
+    var paused by remember(running) { mutableStateOf(false) }
+    var mode by remember { mutableStateOf(1) }
+    val ctx=LocalContext.current
+    var panoError by remember { mutableStateOf(false) }
     var simulated by remember(trip) { mutableStateOf(0.0) }
     val track=remember(trip) { trip?.let { GtTrack(it.path) } }
     val real = gps()
@@ -120,10 +126,11 @@ internal fun GtMap(trip: GtTrip?, parked: Boolean, preview: Boolean = false,
     val meters=((next?.at ?: current)-current).toInt()
     val arrived=match!=null && !away && left<20
     LaunchedEffect(match) { if(match!=null && !away) previous=current }
-    LaunchedEffect(demo,running,track) {
-        if(demo && running && track!=null) while(simulated<track.length) {
-            delay(500)
-            simulated=min(track.length,simulated+18.0)
+    val slow by rememberUpdatedState(meters<200)
+    LaunchedEffect(demo,running,track,paused) {
+        if(demo && !paused && running && track!=null) while(simulated<track.length) {
+            delay(200)
+            simulated=min(track.length,simulated+if(slow) 3.0 else 7.2)
         }
     }
     var rerouting by remember(trip) { mutableStateOf(false) }
@@ -151,17 +158,24 @@ internal fun GtMap(trip: GtTrip?, parked: Boolean, preview: Boolean = false,
         next==null -> "Volg de route"
         else -> (if(meters>=1000) "%.1f km".format(meters/1000.0) else "$meters m")+"   "+next.instruction
     }
-    if(running && !demo && !away && match!=null && !arrived && next!=null) GtVoice(next,meters)
+    val following=running && !away && match!=null && !arrived && track!=null
+    if(following && !paused && next!=null) GtVoice(next,meters)
+    val heading=if(track!=null) gtHeading(track.point(current-4),track.point(current+16)) else 0.0
+    val road=trip?.turns?.lastOrNull { it.at<=current }?.road.orEmpty()
+    val cockpit=mode==3 && following
+    val tilt=mode==2 && following
     
     var last by remember { mutableStateOf<GtPoint?>(null) }
     LaunchedEffect(position) { position?.let { last = it } }
     val center = position ?: last ?: trip?.path?.firstOrNull() ?: sample
-    var z by remember { mutableStateOf(16) }
+    var zoom by remember { mutableStateOf(16) }
+    val z=gtZoom(zoom,meters,following)
     val x = center.x(z)
     val y = center.y(z)
     val tiles = remember { mutableStateMapOf<String,ImageBitmap>() }
     var missing by remember { mutableStateOf(false) }
-    val coords = remember(z,x.toInt(),y.toInt()) {
+    val coords = remember(z,x.toInt(),y.toInt(),cockpit) {
+        if(cockpit) return@remember emptyMap<Pair<Int,Int>,String>()
         (0..24).map { (it % 5 - 2 + x.toInt()) to (it / 5 - 2 + y.toInt()) }
             .sortedBy { abs(it.first-x.toInt()) + abs(it.second-y.toInt()) }
             .associateWith { gtTile(z,it.first,it.second) }
@@ -184,9 +198,22 @@ internal fun GtMap(trip: GtTrip?, parked: Boolean, preview: Boolean = false,
     }
     val pixels = remember(trip,z) { trip?.path?.map { it.x(z) to it.y(z) }.orEmpty() }
     Box(Modifier.fillMaxSize().clipToBounds().background(Color(0xff102134))) {
-        Canvas(Modifier.fillMaxSize()) {
-            val side = ceil(max(size.width,size.height)/4).toInt().coerceAtLeast(1)
-            fun pt(a: Double,b: Double) = Offset(size.width/2 + ((a-x)*side).toFloat(),size.height/2 + ((b-y)*side).toFloat())
+        if(cockpit && track!=null) GtCockpit(track,current,heading)
+        else Canvas(Modifier.fillMaxSize()) {
+            val anchor=if(following) size.height*0.71f else size.height/2
+            val surface=drawContext.canvas.nativeCanvas
+            surface.save()
+            if(tilt) {
+                val m=android.graphics.Matrix()
+                val perspective=0.53f/size.height
+                m.setValues(floatArrayOf(1f,0f,0f,0f,0.78f,0f,0f,-perspective,1f))
+                surface.translate(size.width/2,anchor)
+                surface.concat(m)
+                surface.translate(-size.width/2,-anchor)
+            }
+            if(following && mode!=0) surface.rotate(-heading.toFloat(),size.width/2,anchor)
+            val side = ceil(if(tilt) max(size.width,size.height)*0.82f else if(following) max(size.width,size.height)*0.44f else max(size.width,size.height)/4).toInt().coerceAtLeast(1)
+            fun pt(a: Double,b: Double) = Offset(size.width/2 + ((a-x)*side).toFloat(),anchor + ((b-y)*side).toFloat())
             coords.forEach { (ij,url) ->
                 val o = pt(ij.first.toDouble(),ij.second.toDouble())
                 tiles[url]?.let { drawImage(it,dstOffset=androidx.compose.ui.unit.IntOffset(o.x.roundToInt(),o.y.roundToInt()),
@@ -203,8 +230,8 @@ internal fun GtMap(trip: GtTrip?, parked: Boolean, preview: Boolean = false,
                 drawCircle(Color(0xffff206b),9.dp.toPx(),pt(pixels.last().first,pixels.last().second))
             }
             if (position != null) {
-                drawCircle(Color.White,11.dp.toPx())
-                drawCircle(Color(0xff006aff),8.dp.toPx())
+                drawCircle(Color.White,11.dp.toPx(),Offset(size.width/2,anchor))
+                drawCircle(Color(0xff006aff),8.dp.toPx(),Offset(size.width/2,anchor))
                 if (running && track!=null && !away && !arrived) {
                     val ahead=track.point(current+16)
                     val here=track.point(current)
@@ -213,7 +240,7 @@ internal fun GtMap(trip: GtTrip?, parked: Boolean, preview: Boolean = false,
                     listOf(0.0,2.45,PI,-2.45).forEachIndexed { i,a ->
                         val r=if(i==2) 6.dp.toPx() else 19.dp.toPx()
                         val ax=size.width/2+r*cos(angle+a).toFloat()
-                        val ay=size.height/2+r*sin(angle+a).toFloat()
+                        val ay=anchor+r*sin(angle+a).toFloat()
                         if(i==0) arrow.moveTo(ax,ay) else arrow.lineTo(ax,ay)
                     }
                     arrow.close()
@@ -221,27 +248,48 @@ internal fun GtMap(trip: GtTrip?, parked: Boolean, preview: Boolean = false,
                     drawPath(arrow,Color(0xffed164c))
                 }
             }
+            surface.restore()
         }
+        if(following && road.isNotBlank()) Text(road,
+            Modifier.align(Alignment.BottomCenter).padding(bottom=42.dp).background(Color(0xea091321),androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).padding(10.dp),
+            color=Color.White,fontWeight=FontWeight.Bold,maxLines=1)
         Column(Modifier.fillMaxWidth().background(Color(0xdf0b1522)).padding(6.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Text("GT NAV",Modifier.weight(1f),color=Color(0xffff4781))
-                if (parked && z!=13) {
-                    TextButton(onClick={ z=max(14,z-1) }) { Text("−",color=Color.White,fontSize=22.sp) }
-                    TextButton(onClick={ z=min(18,z+1) }) { Text("+",color=Color.White,fontSize=22.sp) }
+                if (parked && z!=13 && !cockpit) {
+                    TextButton(onClick={ zoom=max(14,zoom-1) }) { Text("−",color=Color.White,fontSize=22.sp) }
+                    TextButton(onClick={ zoom=min(18,zoom+1) }) { Text("+",color=Color.White,fontSize=22.sp) }
                 }
-                if (parked) TextButton(onClick={ z = if(z==13) 16 else 13 }) {
+                if (parked && !cockpit) TextButton(onClick={ zoom = if(z==13) 16 else 13 }) {
                     Text(if(z==13) "Luchtfoto" else "Satelliet",color=Color.White)
                 }
                 TextButton(onClick=exit) { Text("Sluit",color=Color.White) }
             }
             if(running && trip!=null && track!=null) {
-                Text((if(demo) "DEMO · " else "")+instruction,color=Color.White,fontSize=20.sp)
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    if(following && next!=null) Text(gtSymbol(next.instruction),color=Color.Cyan,
+                        fontSize=38.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(end=12.dp))
+                    Text((if(demo) "DEMO · " else "")+instruction,color=Color.White,fontSize=23.sp,
+                        lineHeight=27.sp,fontWeight=FontWeight.Bold,maxLines=3)
+                }
                 if(match!=null && !away) {
                     val seconds=trip.seconds*left/track.length.coerceAtLeast(1.0)
                     val eta=android.text.format.DateFormat.format("HH:mm",System.currentTimeMillis()+(seconds*1000).toLong())
                     Text("%.1f km · %d min · aankomst %s".format(left/1000,ceil(seconds/60).toInt(),eta),color=Color.Cyan)
                 }
-                if(parked) TextButton(onClick={running=false; demo=false; simulated=0.0}) { Text("Stop",color=Color.White) }
+                if(parked) {
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        TextButton(onClick={running=false; demo=false; simulated=0.0}) { Text("Stop",color=Color.White) }
+                        TextButton(onClick={ mode=(mode+1)%4 }) {
+                            Text(listOf("Noord","Rijrichting","3D","Cockpit")[mode]+" ›",color=Color.Cyan)
+                        }
+                        if(demo) TextButton(onClick={ paused=!paused }) { Text(if(paused) "Verder" else "Pauze",color=Color.White) }
+                    }
+                    if(preview && demo && paused) TextButton(onClick={
+                        val url="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${center.lat}%2C${center.lon}&heading=$heading&pitch=0"
+                        panoError=runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure
+                    }) { Text(if(panoError) "Google Maps niet beschikbaar" else "Street View · open dit punt in Google Maps",color=Color.White) }
+                }
             }
             if (parked && onTrip != null && !editing && !running) {
                 if(trip!=null) {
@@ -264,7 +312,8 @@ internal fun GtMap(trip: GtTrip?, parked: Boolean, preview: Boolean = false,
             if(!running) trip?.let { Text(it.label,color=Color.White,maxLines=2) }
             if(missing) Text("Kaart deels niet beschikbaar",color=Color.Yellow)
         }
-        Text((if(z==13) "Sentinel-2 cloudless • s2maps.eu © EOX IT Services GmbH • modified Copernicus 2016–17 • CC BY 4.0" else "Orthofoto © Digitaal Vlaanderen") +
+        if(cockpit) Text("Schematisch · OSRM © OpenStreetMap contributors",Modifier.align(Alignment.BottomStart).padding(5.dp),color=Color.White,fontSize=11.sp)
+        else Text((if(z==13) "Sentinel-2 cloudless • s2maps.eu © EOX IT Services GmbH • modified Copernicus 2016–17 • CC BY 4.0" else "Orthofoto © Digitaal Vlaanderen") +
             if(trip!=null) " • OSRM © OpenStreetMap contributors" else "",
             Modifier.align(Alignment.BottomStart).background(Color(0xcc091321)).padding(5.dp),color=Color.White,fontSize=11.sp,lineHeight=13.sp)
         if (editing && parked && onTrip != null) {
@@ -455,11 +504,12 @@ private fun GtVoice(turn: GtTurn, meters: Int) {
         voice=engine
         onDispose { engine.stop(); engine.shutdown() }
     }
-    val stage=when { meters<=55 -> 1; meters<=350 -> 2; else -> 3 }
+    val stage=when { meters<=60 -> 1; meters<=350 -> 2; meters<=1000 -> 3; else -> 4 }
     LaunchedEffect(turn,stage,ready,voice) {
         val tts=voice ?: return@LaunchedEffect
-        if(ready && stage<3 && tts.setLanguage(java.util.Locale.forLanguageTag("nl-BE"))>=0) {
-            tts.speak("Over $meters meter. "+turn.instruction,android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"gt-turn")
+        if(ready && (tts.setLanguage(java.util.Locale.forLanguageTag("nl-BE"))>=0 || tts.setLanguage(java.util.Locale.forLanguageTag("nl-NL"))>=0)) {
+            val distance=if(meters>=1000) "%.1f kilometer".format(java.util.Locale.forLanguageTag("nl-BE"),meters/1000.0) else "$meters meter"
+            tts.speak("Over $distance. "+turn.instruction,android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"gt-turn")
         }
     }
 }

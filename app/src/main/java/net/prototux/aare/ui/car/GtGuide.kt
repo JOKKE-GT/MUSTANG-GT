@@ -2,7 +2,7 @@ package net.prototux.aare.ui.car
 
 import kotlin.math.*
 
-internal data class GtTurn(val at: Double, val instruction: String)
+internal data class GtTurn(val at: Double, val instruction: String, val road: String = "")
 internal data class GtMatch(val along: Double, val gap: Double)
 internal fun gtInstruction(type: String, modifier: String, exit: Int, road: String): String {
     if(type=="arrive") return "Bestemming"
@@ -73,3 +73,18 @@ internal class GtTrack(val points: List<GtPoint>) {
 }
 internal fun gtRecent(address: String, old: List<String>) =
     (listOf(address.trim())+old.filterNot { it.equals(address.trim(),true) }).filter { it.isNotBlank() }.take(12)
+
+internal fun gtHeading(a: GtPoint, b: GtPoint): Double =
+    (Math.toDegrees(atan2(b.x(16)-a.x(16),a.y(16)-b.y(16)))+360)%360
+
+internal fun gtZoom(base: Int, meters: Int, following: Boolean): Int =
+    if (!following || base==13 || meters !in 1..220) base else min(18,base+1)
+
+internal fun gtSymbol(instruction: String) = when {
+    instruction.startsWith("Bestemming") -> "⚑"
+    instruction.startsWith("Rotonde") -> "↺"
+    instruction.startsWith("Keer") -> "↶"
+    "links" in instruction.substringBefore(" · ") -> "←"
+    "rechts" in instruction.substringBefore(" · ") -> "→"
+    else -> "↑"
+}
