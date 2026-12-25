@@ -30,7 +30,7 @@ private val sample = GtPoint(51.322, 4.945)
 private val downloads = kotlinx.coroutines.sync.Semaphore(3)
 private val cache = android.util.LruCache<String, ImageBitmap>(40)
 
-private fun <T> readGt(url: String, decode: (java.io.InputStream) -> T): T {
+internal fun <T> readGt(url: String, decode: (java.io.InputStream) -> T): T {
     val c = URL(url).openConnection() as java.net.HttpURLConnection
     c.connectTimeout = 6000
     c.readTimeout = 9000
@@ -337,7 +337,7 @@ internal fun GtMap(trip: GtTrip?, parked: Boolean, preview: Boolean = false,
             if(!running) trip?.let { Text(it.label,color=Color.White,maxLines=2) }
             if(missing) Text("Kaart deels niet beschikbaar",color=Color.Yellow)
         }
-        if(cockpit) Text("Schematisch · OSRM © OpenStreetMap contributors",Modifier.align(Alignment.BottomStart).padding(5.dp),color=Color.White,fontSize=11.sp)
+        if(cockpit) Text("OpenFreeMap © OpenMapTiles · OSRM © OpenStreetMap contributors",Modifier.align(Alignment.BottomStart).padding(5.dp),color=Color.White,fontSize=11.sp)
         else Text((if(z==13) "Sentinel-2 cloudless • s2maps.eu © EOX IT Services GmbH • modified Copernicus 2016–17 • CC BY 4.0" else "Orthofoto © Digitaal Vlaanderen") +
             if(trip!=null) " • OSRM © OpenStreetMap contributors" else "",
             Modifier.align(Alignment.BottomStart).background(Color(0xcc091321)).padding(5.dp),color=Color.White,fontSize=11.sp,lineHeight=13.sp)
