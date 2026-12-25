@@ -282,6 +282,34 @@ private fun Home() {
                 item { CertificateExpiryBanner() }
                 item { ProjectionModeCard(settings, state, refresh) }
                 item { StatusCard(state) }
+                item {
+                    val live by net.prototux.aare.audio.CaptureStatus.live.collectAsState()
+                    val launcher = remember(refresh, state.connected) { AppLauncher.available(ctx) }
+                    val method = live?.active
+                    val car by CarData.state.collectAsState()
+                    val runtime = CarRuntime.active
+                    Section("Geluid en telefoonapps") {
+                        Text(when {
+                            !settings.carAudio -> "Autoaudio staat uit."
+                            !state.connected -> "Geen actieve autosessie. Geluid nog niet getest."
+                            live == null -> "Wachten op het audiokanaal van de auto."
+                            method == null -> "Geen audio-opname actief. Controleer de toegang bij Autoaudio."
+                            else -> "Audio-opname via " + stringResource(method.title)
+                        })
+                        if (settings.standaloneApps) Text(if (launcher)
+                            "Telefoonapps beschikbaar. Controleer je selectie bij Apps."
+                            else "Telefoonapps niet beschikbaar. Controleer of Shizuku draait en Mustang GT toegang heeft.")
+                        TextButton(onClick = { page = Page.AUDIO }) { Text("Autoaudio") }
+                        if (state.connected && car.connected && runtime?.ui?.performanceAvailable == true) {
+                            Pill("Geluid en apps vernieuwen", null) {
+                                if (CarRuntime.active === runtime && runtime?.refreshParkedSession() == true) {
+                                    refresh++
+                                    Toast.makeText(ctx, "Vernieuwing aangevraagd", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        }
+                    }
+                }
                 item { WazeCard(refresh) }
                 item { Setup(state, refresh, { refresh++ }) { page = it } }
                 item {

@@ -218,6 +218,7 @@ class CarSession(
             guidanceChanged(hosted = false, guiding = g != null)
             navBridge?.updatePhone(g)
         }
+        runtime.retryAudio = { retryCarAudio(restart = true) }
         runtime.start()
         settings.registerListener(carKeyPrefsListener)
         listener.onStatus(this, context.getString(R.string.notif_status_connecting_to, transport.name))
@@ -1186,6 +1187,22 @@ class CarSession(
      * method (audio policy) feeds music and navigation voice to their own channels; the others
      * only have one mixed stream, which goes to the media channel.
      */
+    /** Late phone consent can arrive after SYNC has already opened its audio channels. */
+    internal fun retryCarAudio(restart: Boolean = false) {
+        if (closed || !settings.carAudio || phoneInCall()) return
+        val ready = audio.filter { isPrimary(it) && it.config != null &&
+            (it.streamType == AudioStreamType.AUDIO_STREAM_MEDIA ||
+                it.streamType == AudioStreamType.AUDIO_STREAM_GUIDANCE) }
+        if (ready.none { it.streamType == AudioStreamType.AUDIO_STREAM_MEDIA }) return
+        if (!restart && audioOuts.isNotEmpty()) return
+        if (restart) {
+            failedCapture.clear()
+            ready.forEach { audioOuts.remove(it.streamType)?.stop() }
+            publishCapture(null)
+        }
+        ready.forEach { startAudio(it) }
+    }
+
     private fun startAudio(channel: AudioChannel) {
         if (closed) return
         val cfg = channel.config ?: return
@@ -1467,6 +1484,7 @@ class CarSession(
         settings.carAudioFullVolumeLeft = false
         calibration.close()
         teardownVideo()
+        runtime.retryAudio = null
         runtime.stop()
         net.prototux.aare.obd.ObdReader.stop(owner = this)
         CarData.reset(owner = this)

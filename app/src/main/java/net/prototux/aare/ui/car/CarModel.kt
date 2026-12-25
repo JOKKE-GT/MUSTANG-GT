@@ -35,6 +35,19 @@ class CarAppEntry(
     val isNavigation: Boolean = kind == CarAppKind.NAVIGATION,
 )
 
+/** Only prefer explicitly enabled phone navigation. Spotify can also expose a media browser. */
+internal fun preferredGtApps(entries: List<CarAppEntry>): List<CarAppEntry> {
+    val preferred = entries.filter {
+        when (it.packageName) {
+            "com.waze", "com.google.android.apps.maps" -> it.kind == CarAppKind.STANDALONE && it.isNavigation
+            "com.spotify.music" -> it.kind == CarAppKind.MEDIA || it.kind == CarAppKind.STANDALONE
+            else -> false
+        }
+    }.map { it.packageName }.toSet()
+    return entries.filterNot { it.packageName in preferred &&
+        (it.kind == CarAppKind.TEMPLATED || it.kind == CarAppKind.NAVIGATION) }
+}
+
 @Stable
 class NowPlaying(
     val appId: String,
@@ -125,28 +138,35 @@ class CarUiState {
     // Null on the head unit. An empty set in preview means explicitly switched off.
     internal var previewRouteTiles by mutableStateOf<Set<RouteTile>?>(null)
 
+    // Real dashboard has separate, persistent choices. Never opt into map overlays here.
+    internal var dashboardTiles by mutableStateOf<Set<RouteTile>?>(null)
+
     internal fun routeNavigatorId(): String? {
         if (previewRouteTiles != null) {
             val foreground = (screen as? CarScreen.App)?.appId
             if (foreground != null && app(foreground)?.isNavigation == true) return foreground
         }
-        return activeNavAppId
+        return activeNavAppId ?: if (dashboardTiles != null && screen == CarScreen.Dashboard) "gt-dashboard" else null
     }
 
-    internal fun selectedTiles(id: String): Set<RouteTile> = previewRouteTiles ?: routeTiles[id].orEmpty()
+    internal fun selectedTiles(id: String): Set<RouteTile> = previewRouteTiles ?: dashboardTiles ?: routeTiles[id].orEmpty()
 
     internal fun toggleRouteTile(id: String, tile: RouteTile) {
         if (gtShortcut() != GtShortcut.BACK) return
         val old = selectedTiles(id)
         val next = if (tile in old) old - tile else old + tile
-        if (previewRouteTiles != null) previewRouteTiles = next else routeTiles[id] = next
+        when {
+            previewRouteTiles != null -> previewRouteTiles = next
+            dashboardTiles != null -> dashboardTiles = next
+            else -> routeTiles[id] = next
+        }
     }
 
     internal fun visibleTiles(hostGuiding: Boolean): Set<RouteTile> {
         if (layout != CarLayout.TASKBAR || gtShortcut() != GtShortcut.PERFORMANCE) return emptySet()
         val id = routeNavigatorId() ?: return emptySet()
         if (screen != CarScreen.Dashboard && screen != CarScreen.App(id)) return emptySet()
-        if (previewRouteTiles == null && !hostGuiding && trip == null && phoneGuidance == null) return emptySet()
+        if (dashboardTiles == null && previewRouteTiles == null && !hostGuiding && trip == null && phoneGuidance == null) return emptySet()
         return selectedTiles(id)
     }
 

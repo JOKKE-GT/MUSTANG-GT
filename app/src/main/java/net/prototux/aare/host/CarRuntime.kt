@@ -133,6 +133,12 @@ class CarRuntime(
             previewMapWidgets = settings.previewMapWidgets
             savePreviewWidgets = { settings.previewMapWidgets = it }
         }
+        if (primary) {
+            val names = settings.dashboardTileNames
+            dashboardTiles = net.prototux.aare.ui.car.RouteTile.entries.filter {
+                it != net.prototux.aare.ui.car.RouteTile.GPS && (names == null || it.name in names)
+            }.toSet()
+        }
         if (!primary) previewRouteTiles = net.prototux.aare.ui.car.previewTilesFromNames(settings.previewRouteTileNames)
     }
     private val performanceMonitor = PerformanceMonitor()
@@ -660,6 +666,15 @@ class CarRuntime(
     }
 
     /** Rescans car apps (package manager work and icons on a background thread). */
+    internal var retryAudio: (() -> Unit)? = null
+
+    internal fun refreshParkedSession(): Boolean {
+        if (!primary || !canOpenPerformance()) return false
+        refreshApps()
+        retryAudio?.invoke()
+        return true
+    }
+
     fun refreshApps() {
         scope.launch {
             val (found, messaging) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -688,7 +703,7 @@ class CarRuntime(
         val messagingOnly = AndroidAutoApps.messagingOnly(messaging)
         for (m in media.apps.value) {
             // An app that has a car UI of its own is shown once, as that; a messaging app, as messaging.
-            if (m.packageName in hidden || m.packageName in messagingOnly || entries.any { it.packageName == m.packageName }) continue
+            if (m.packageName in hidden || m.packageName in messagingOnly || (m.packageName != "com.spotify.music" && entries.any { it.packageName == m.packageName })) continue
             entries += CarAppEntry(mediaId(m.packageName), m.packageName, m.label, m.icon, CarAppKind.MEDIA)
         }
         // Built in, like Android Auto's: calls, the car-side settings and notifications. Always in
@@ -743,8 +758,25 @@ class CarRuntime(
             entries += CarAppEntry(EXIT_ID, context.packageName, exitLabel ?: context.getString(R.string.dash_menu_exit_to_car),
                 builtinIcon(R.drawable.ic_car_exit), CarAppKind.EXIT)
         }
+        val preferred = net.prototux.aare.ui.car.preferredGtApps(entries)
+        val oldNav = ui.app(ui.activeNavAppId)
+        val oldScreen = ui.screen as? CarScreen.App
+        val oldEntry = ui.app(oldScreen?.appId)
+        val kept = preferred.toSet()
+        entries.filterNot { it in kept }.forEach { removed ->
+            connections[removed.id]?.let { finish(it) }
+            carApps.remove(removed.id)
+        }
+        entries.retainAll(kept)
         ui.apps.clear()
         ui.apps.addAll(entries)
+        if (oldNav != null && ui.app(oldNav.id) == null) {
+            ui.activeNavAppId = entries.firstOrNull { it.packageName == oldNav.packageName && it.isNavigation }?.id
+        }
+        if (oldEntry != null && ui.app(oldEntry.id) == null && oldEntry.packageName in
+            setOf("com.waze", "com.google.android.apps.maps", "com.spotify.music")) {
+            ui.screen = CarScreen.Dashboard
+        }
         // A launched app whose rule is no longer "navigation" gives up the navigation slot.
         if (ui.app(ui.activeNavAppId)?.isNavigation == false) ui.activeNavAppId = null
         ui.launcherHidden = launcherHiddenIds(hidden)
@@ -1255,11 +1287,13 @@ class CarRuntime(
                             CarAppKind.PERFORMANCE -> if (ui.performanceAvailable) MustangPerformanceScreen(
                                 live = performance,
                                 routeSettings = {
-                                    val navId = if (primary) ui.activeNavAppId else "preview"
+                                    val navId = if (primary) ui.activeNavAppId ?: "gt-dashboard" else "preview"
                                     if (navId != null && ui.layout == CarLayout.TASKBAR) {
                                         net.prototux.aare.ui.car.RouteSettings(ui.selectedTiles(navId), preview = !primary) { tile ->
-                                            if ((!primary || navId == ui.activeNavAppId) && canOpenPerformance()) {
+                                            if ((!primary || navId == (ui.activeNavAppId ?: "gt-dashboard")) && canOpenPerformance()) {
                                                 ui.toggleRouteTile(navId, tile)
+                                                if (primary) settings.dashboardTileNames =
+                                                    ui.selectedTiles(navId).map { it.name }.toSet()
                                                 if (!primary) settings.previewRouteTileNames =
                                                     net.prototux.aare.ui.car.previewTileNames(ui.selectedTiles(navId))
                                             }

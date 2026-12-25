@@ -868,6 +868,7 @@ class ProjectionService : Service() {
             }
         }, main)
         _state.update { it.copy(audioCapture = projection != null) }
+        if (granted != null) session?.retryCarAudio()
         log(if (projection != null) "car audio enabled" else "car audio not enabled")
         updateNotification(_state.value.status)
     }

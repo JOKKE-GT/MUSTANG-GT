@@ -72,6 +72,32 @@ class MustangWidgetsTest {
         assertTrue(ui.gtShortcut() == GtShortcut.PERFORMANCE)
     }
 
+    @Test fun dashboardDefaultsNeedParkButNoRouteOrPreview() {
+        enablePerformance()
+        ui.dashboardTiles = setOf(RouteTile.ENERGY, RouteTile.ATTITUDE)
+        ui.screen = CarScreen.Dashboard
+        ui.activeNavAppId = null
+        assertTrue(ui.visibleTiles(false).size == 2)
+        ui.drivingRestricted = true
+        assertTrue(ui.visibleTiles(false).isEmpty())
+        ui.drivingRestricted = false
+        ui.activeNavAppId = "nav"
+        ui.screen = CarScreen.App("gt")
+        ui.toggleRouteTile("nav", RouteTile.ENERGY)
+        ui.screen = map
+        assertTrue(ui.visibleTiles(false) == setOf(RouteTile.ATTITUDE))
+        assertFalse(ui.widgetsEnabled("nav"))
+    }
+
+    @Test fun onlyReplaceHostedAppsWithUsableAlternatives() {
+        val waze = CarAppEntry("w", "com.waze", "Waze", null, CarAppKind.NAVIGATION)
+        val phone = CarAppEntry("p", "com.waze", "Waze", null, CarAppKind.STANDALONE, true)
+        val spotify = CarAppEntry("s", "com.spotify.music", "Spotify", null, CarAppKind.TEMPLATED)
+        val media = CarAppEntry("m", "com.spotify.music", "Spotify", null, CarAppKind.MEDIA)
+        assertTrue(preferredGtApps(listOf(waze, spotify)) == listOf(waze, spotify))
+        assertTrue(preferredGtApps(listOf(waze, phone, spotify, media)) == listOf(phone, media))
+    }
+
     private fun choose(vararg tiles: RouteTile) {
         enablePerformance()
         ui.screen = CarScreen.App("gt")
